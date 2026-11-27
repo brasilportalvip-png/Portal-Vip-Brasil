@@ -34,6 +34,7 @@ import {
   getBlogArticleBySlug,
   generateArticleForProject,
   runDailyBlogCycle,
+  runDailyBlogCatchUp,
   getBlogSettings,
   updateBlogSettings,
   INITIAL_SEEDED_ARTICLES,
@@ -58,6 +59,7 @@ import { SERVER_NICHE_VIDEO_TEMPLATES, serverDetectNicheForVideo } from './video
 import { runVideoRetryWorker, verifyCronAuthorization, getVideoRetryWorkerHealth } from './videoRetryWorker.js';
 import { runSocialPublicationWorker } from './socialPublicationWorker.js';
 import { runHourlyAutopilot } from './autopilotHourly.js';
+import { runInBackground, wantsQuickAck } from './backgroundRun.js';
 import { redoTodayMissingPublications } from './redoToday.js';
 import { sanitizeSecretText } from './aiErrorDiagnostic.js';
 import { inventoryAllArticlesFailClosed, recoverArticleBatch } from './articleRecoveryEngine.js';
@@ -605,6 +607,10 @@ router.post('/cron/video-retries', asyncRoute(async (req, res) => {
   }
 
   const trigger = safeString(req.body?.trigger, 50) || 'github_actions';
+  // cron-job.org espera só 30 s: com ?rapido=1 respondemos na hora e o worker segue em segundo plano.
+  if (wantsQuickAck(req.query, req.headers as any) && runInBackground(() => runVideoRetryWorker({ trigger }), 'cron/video-retries')) {
+    return res.status(202).json({ accepted: true, background: true, trigger });
+  }
   const result = await runVideoRetryWorker({ trigger });
 
   if (result.status === 'skipped_concurrent') {
@@ -677,33 +683,56 @@ router.get('/cron/video-retries/health', asyncRoute(async (req, res) => {
   res.json(health);
 }));
 
+/**
+ * Worker de 5 minutos: publica o que venceu, roda os horários do Autopilot, completa a divulgação
+ * diária e o blog diário (projetos que falharam ou não couberam no ciclo das 10h).
+ */
+async function runSocialPublicationsCycle(): Promise<{ httpStatus: number; body: Record<string, unknown> }> {
+  const startedAt = Date.now();
+  const BUDGET_MS = 250_000;
+  const remaining = () => BUDGET_MS - (Date.now() - startedAt);
+  const result = await runSocialPublicationWorker();
+  // Horários do Autopilot fora das 10h (13h, 15h, 19h...): roda aqui, pois o cron da Vercel é só 1x/dia.
+  // Vem primeiro porque só vale nos primeiros 15 minutos de cada hora; divulgação e blog esperam.
+  let autopilotHourly: any = null;
+  try {
+    autopilotHourly = await runHourlyAutopilot({ budgetMs: Math.min(150_000, remaining()) });
+  } catch (error) {
+    autopilotHourly = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
+  }
+  // Divulgação diária com tempo de sobra para a IA (120 s por projeto), uma vez por dia, a partir das 10h.
+  let dailyMarketing: any = null;
+  try {
+    dailyMarketing = await runDailyMarketingCatchUp({ budgetMs: remaining() });
+  } catch (error) {
+    dailyMarketing = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
+  }
+  // Blog diário: o ciclo das 10h divide 4 minutos com o Autopilot; o que não coube ou falhou é refeito aqui.
+  let dailyBlog: any = null;
+  try {
+    dailyBlog = await runDailyBlogCatchUp({ budgetMs: remaining() });
+  } catch (error) {
+    dailyBlog = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
+  }
+  if (result.status === 'skipped_concurrent') {
+    return { httpStatus: 409, body: { success: false, status: result.status, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog } };
+  }
+  if (result.status === 'error') {
+    return { httpStatus: 500, body: { success: false, status: result.status, error: result.error, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog } };
+  }
+  return { httpStatus: 200, body: { ...result, autopilotHourly, dailyMarketing, dailyBlog } };
+}
+
 router.post('/cron/social-publications', asyncRoute(async (req, res) => {
   if (!verifyCronAuthorization(req.headers.authorization)) {
     return res.status(401).json({ error: 'Cron não autorizado.' });
   }
-  const startedAt = Date.now();
-  const result = await runSocialPublicationWorker();
-  // Divulgação diária com tempo de sobra para a IA (120 s por projeto), uma vez por dia, a partir das 10h.
-  let dailyMarketing: any = null;
-  try {
-    dailyMarketing = await runDailyMarketingCatchUp({ budgetMs: 250_000 - (Date.now() - startedAt) });
-  } catch (error) {
-    dailyMarketing = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
+  // cron-job.org espera só 30 s: com ?rapido=1 respondemos na hora e o ciclo segue em segundo plano.
+  if (wantsQuickAck(req.query, req.headers as any) && runInBackground(() => runSocialPublicationsCycle(), 'cron/social-publications')) {
+    return res.status(202).json({ accepted: true, background: true });
   }
-  // Horários do Autopilot fora das 10h (13h, 15h, 19h...): roda aqui, pois o cron da Vercel é só 1x/dia.
-  let autopilotHourly: any = null;
-  try {
-    autopilotHourly = await runHourlyAutopilot({ budgetMs: Math.min(150_000, 250_000 - (Date.now() - startedAt)) });
-  } catch (error) {
-    autopilotHourly = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
-  }
-  if (result.status === 'skipped_concurrent') {
-    return res.status(409).json({ success: false, status: result.status, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing });
-  }
-  if (result.status === 'error') {
-    return res.status(500).json({ success: false, status: result.status, error: result.error, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing });
-  }
-  return res.status(200).json({ ...result, autopilotHourly, dailyMarketing });
+  const { httpStatus, body } = await runSocialPublicationsCycle();
+  return res.status(httpStatus).json(body);
 }));
 
 router.get('/admin/video-retries/health', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
