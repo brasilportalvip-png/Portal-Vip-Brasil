@@ -2842,6 +2842,8 @@ export async function runDailyBlogCycle(userIdOrOptions?: string | { userId?: st
           status: 'failed', lockedUntil: 0, lastError: message, failedAt: nowIso(), updatedAt: nowIso()
         }, { merge: true }).catch(() => undefined);
         console.error('[BlogEngine] Falha no projeto ' + project.name + ':', message);
+        // Uma falha reabre o dia: o worker de 5 minutos volta a tentar este projeto.
+        await firestore().collection(COLLECTIONS.systemSettings).doc(dailyBlogDoneId(cycleDate)).delete().catch(() => undefined);
       }
     }
   };
@@ -2875,6 +2877,57 @@ export async function runDailyBlogCycle(userIdOrOptions?: string | { userId?: st
     skippedCount,
     failedCount
   };
+}
+
+/** Data de hoje em Brasília (AAAA-MM-DD), a mesma que o ciclo diário usa nas travas por projeto. */
+export function brasiliaDate(nowMs = Date.now()): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(nowMs));
+  const m: Record<string, string> = {};
+  for (const part of parts) m[part.type] = part.value;
+  return `${m.year}-${m.month}-${m.day}`;
+}
+
+function brasiliaHour(nowMs = Date.now()): number {
+  const h = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' }).format(new Date(nowMs));
+  return Number(h);
+}
+
+export const dailyBlogDoneId = (date: string) => `daily_blog_done_${date}`;
+
+/**
+ * Repescagem do blog diário (worker de 5 minutos, das 10h às 23h de Brasília).
+ * O ciclo das 10h divide o tempo com o Autopilot e, com muitos projetos, parte dos artigos
+ * não terminava e ninguém tentava de novo. Aqui o ciclo roda outra vez: projetos já publicados
+ * são pulados pelas travas do dia, então só o que faltou é gerado. Quando todos terminam,
+ * grava "concluído" para o worker não reler os projetos a cada 5 minutos.
+ */
+export async function runDailyBlogCatchUp(options: { budgetMs: number; nowMs?: number; userId?: string }): Promise<{
+  ran: boolean; reason?: string; publishedCount?: number; pendingCount?: number; failedCount?: number; skippedCount?: number; totalProjects?: number; done?: boolean;
+}> {
+  const nowMs = options.nowMs ?? Date.now();
+  const hour = brasiliaHour(nowMs);
+  if (hour < 10 || hour >= 23) return { ran: false, reason: 'fora_do_horario' };
+  // Texto (até ~90 s) + capa (até ~75 s) por projeto, em paralelo.
+  if (options.budgetMs < 175_000) return { ran: false, reason: 'sem_tempo_neste_ciclo' };
+  const date = brasiliaDate(nowMs);
+  const doneRef = firestore().collection(COLLECTIONS.systemSettings).doc(dailyBlogDoneId(date));
+  const done = await doneRef.get().catch(() => null);
+  if (done && (done as any).exists) return { ran: false, reason: 'ja_concluido_hoje' };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.budgetMs - 5_000);
+  if (typeof (timer as any).unref === 'function') (timer as any).unref();
+  try {
+    const r = await runDailyBlogCycle({ userId: options.userId, signal: controller.signal });
+    const finished = !controller.signal.aborted && r.failedCount === 0 && r.totalProjects > 0
+      && r.publishedCount + r.pendingCount + r.skippedCount >= r.totalProjects;
+    if (finished) {
+      await doneRef.set({ date, completedAt: nowIso(), totalProjects: r.totalProjects }, { merge: true }).catch(() => undefined);
+    }
+    return { ran: true, publishedCount: r.publishedCount, pendingCount: r.pendingCount, failedCount: r.failedCount, skippedCount: r.skippedCount, totalProjects: r.totalProjects, done: finished };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
