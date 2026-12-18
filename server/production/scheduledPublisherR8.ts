@@ -9,6 +9,7 @@ function automaticPlatforms(values: unknown): string[] {
     .filter((value) => value && !isRemovedSocialProvider(value) && !isManualPublishChannel(value));
 }
 import { publishScheduledContent } from './socialMediaPublisher.js';
+import { comLinksRastreados } from './linksRastreados.js';
 
 function isConfirmedPublishedResult(result: any): boolean {
   return Boolean(
@@ -231,11 +232,16 @@ export async function processScheduledPostsR8(options?: {
           break;
         }
 
+        // Monetização: os endereços do texto viram links rastreados do Portal (clique por post e rede).
+        const conteudoComLinks = await comLinksRastreados(content, {
+          postId: String(post.id || ''), provider, projectId: String(post.projectId || post.companyId || ''),
+          titulo: String(content.headline || content.title || '')
+        });
         const result = await publishScheduledContent({
           userId: post.userId,
           companyId: post.companyId,
           provider,
-          content,
+          content: conteudoComLinks,
           providerOptions: post.providerOptions || {},
           link: /^https?:\/\//i.test(String(content.cta || ''))
             ? String(content.cta)

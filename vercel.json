@@ -101,6 +101,10 @@
       "dest": "/api/index.ts"
     },
     {
+      "src": "^/ir/[A-Za-z0-9]{6,24}/?$",
+      "dest": "/api/index.ts"
+    },
+    {
       "src": "^/alma(?:/.*)?$",
       "dest": "/api/index.ts"
     },
