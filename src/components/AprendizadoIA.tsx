@@ -50,6 +50,7 @@ export const AprendizadoIA: React.FC<{ projectNames?: Record<string, string> }> 
   };
 
   const avisos: string[] = Array.isArray(painel?.status?.avisos) ? painel!.status.avisos : [];
+  const motivos: Array<{ rede: string; erro: string; vezes: number }> = Array.isArray(painel?.status?.motivosFalha) ? painel!.status.motivosFalha : [];
 
   return <section className="froc-panel" data-testid="aprendizado-ia">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -70,6 +71,11 @@ export const AprendizadoIA: React.FC<{ projectNames?: Record<string, string> }> 
     {erro && <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{erro}</div>}
     {avisos.length > 0 && <div className="mb-4 space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
       {avisos.map((a) => <div key={a} className="flex items-start gap-2"><AlertTriangle size={13} className="mt-0.5 shrink-0"/>{a}</div>)}
+    </div>}
+
+    {motivos.length > 0 && <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-100" data-testid="motivos-falha">
+      <div className="mb-1 font-bold">Por que a leitura falhou (mande um print disto):</div>
+      {motivos.map((m, i) => <div key={i}>• {REDE_NOME[m.rede] || m.rede} ({m.vezes}x): {m.erro}</div>)}
     </div>}
 
     {carregando ? <div className="flex items-center gap-2 py-8 text-xs text-slate-400"><Loader2 size={14} className="animate-spin"/>Carregando…</div>

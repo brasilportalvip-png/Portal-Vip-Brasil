@@ -193,6 +193,9 @@ test('Token vencido/sem permissão: avisa para reconectar e não quebra nada', a
     assert.equal(r.lidos, 0);
     assert.ok(r.falhas! > 0);
     assert.ok(r.avisos!.some((a) => /Reconecte o facebook/.test(a)), JSON.stringify(r.avisos));
+    // O painel mostra o porquê, agrupado por rede e mensagem.
+    const fb = r.motivosFalha!.find((m) => m.rede === 'facebook');
+    assert.ok(fb && fb.vezes === 6 && /has expired/.test(fb.erro), JSON.stringify(r.motivosFalha));
     const post = (await firestore().collection(COLLECTIONS.scheduledPosts).doc('p0').get()).data();
     assert.ok(post.aprendizado.erros.facebook);
     assert.equal(await carregarBlocoAprendizado('proj_tarot'), '');

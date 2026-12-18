@@ -87,7 +87,10 @@ async function sinaisSearchConsole(nowMs: number, avisos: string[]): Promise<Sin
       consoleImpl({ startDate: isoDia(fim - 6 * 86_400_000), endDate: isoDia(fim), dimensions: ['query'], rowLimit: 250 }),
       consoleImpl({ startDate: isoDia(fim - 13 * 86_400_000), endDate: isoDia(fim - 7 * 86_400_000), dimensions: ['query'], rowLimit: 250 })
     ]);
-    if (!atual.configured) { avisos.push('Search Console não configurado: o radar não vê as buscas que chegam ao Portal.'); return []; }
+    if (!atual.configured) {
+      avisos.push(`Search Console: ${sanitizeSecretText(atual.error || 'não configurado').slice(0, 220)} O radar não vê as buscas que chegam ao Portal.`);
+      return [];
+    }
     if (atual.error) { avisos.push(`Search Console: ${sanitizeSecretText(atual.error).slice(0, 160)}`); return []; }
     return buscasEmAlta(atual.rows, anterior.rows || []);
   } catch (error) {

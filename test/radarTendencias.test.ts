@@ -217,7 +217,7 @@ test('Antes das 7h não roda; fontes fora do ar viram aviso e não quebram', asy
     assert.equal(r.oportunidades, 0);
     const avisos = r.avisos!.join(' | ');
     assert.match(avisos, /Google Trends indisponível/);
-    assert.match(avisos, /Search Console não configurado/);
+    assert.match(avisos, /Search Console: .*não configurado/);
     assert.match(avisos, /YouTube não conectado/);
     limparCacheRadarParaTestes();
     assert.equal(await carregarBlocoRadar('proj_manual_catolico'), '');
@@ -234,4 +234,18 @@ test('Radar velho (mais de 48 h) não entra nos posts', async () => {
   });
   limparCacheRadarParaTestes();
   assert.equal(await carregarBlocoRadar('proj_manual_catolico'), '');
+});
+
+test('Search Console: propriedade com barra no fim e mensagem clara de permissão', async () => {
+  const { defaultSearchConsoleSiteUrl, searchConsoleServiceAccountEmail } = await import('../server/production/googleSearchConsole.js');
+  assert.ok(defaultSearchConsoleSiteUrl().endsWith('/'), defaultSearchConsoleSiteUrl());
+  // Nos testes não herda a conta do Firebase (só em produção).
+  delete process.env.GOOGLE_SEARCH_CONSOLE_CLIENT_EMAIL;
+  delete process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  process.env.FIREBASE_ADMIN_CLIENT_EMAIL = 'firebase-adminsdk@exemplo.iam.gserviceaccount.com';
+  try {
+    assert.equal(searchConsoleServiceAccountEmail(), '');
+  } finally {
+    delete process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
+  }
 });
