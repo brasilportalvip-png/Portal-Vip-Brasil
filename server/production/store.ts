@@ -442,7 +442,8 @@ export const COLLECTIONS = {
   articleVersions: 'articleVersions',
   socialLearning: 'socialLearning',
   trendRadar: 'trendRadar',
-  labExperiments: 'labExperiments'
+  labExperiments: 'labExperiments',
+  algorithmIntel: 'algorithmIntel'
 } as const;
 
 export type DatabaseHealth = {

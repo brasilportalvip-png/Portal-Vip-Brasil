@@ -51,7 +51,7 @@ export const FONTE_NOME: Record<FonteSinal, string> = {
 };
 
 const ENTIDADES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'" };
-function desescapar(s: string): string {
+export function desescapar(s: string): string {
   return s
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&(amp|lt|gt|quot|apos|#39);/g, (m) => ENTIDADES[m] || m)
@@ -59,12 +59,12 @@ function desescapar(s: string): string {
     .trim();
 }
 
-function tag(xml: string, nome: string): string {
+export function tag(xml: string, nome: string): string {
   const m = xml.match(new RegExp(`<${nome}(?:\\s[^>]*)?>([\\s\\S]*?)</${nome}>`));
   return m ? desescapar(m[1]) : '';
 }
 
-function tags(xml: string, nome: string): string[] {
+export function tags(xml: string, nome: string): string[] {
   const out: string[] = [];
   const re = new RegExp(`<${nome}(?:\\s[^>]*)?>([\\s\\S]*?)</${nome}>`, 'g');
   let m: RegExpExecArray | null;

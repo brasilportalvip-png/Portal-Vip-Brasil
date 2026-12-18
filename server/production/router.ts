@@ -67,6 +67,7 @@ import { coletarEAprender, painelAprendizado } from './socialLearning.js';
 import { atualizarRadar, painelRadar } from './radarTendencias.js';
 import { diagnosticarConexoes } from './diagnosticoConexoes.js';
 import { painelLaboratorio } from './laboratorio.js';
+import { investigar, painelInvestigador } from './investigador.js';
 import { getGoogleSearchConsoleStatus, listSearchConsoleSitemaps, submitSearchConsoleSitemap, querySearchAnalytics } from './googleSearchConsole.js';
 
 const router = Router();
@@ -733,13 +734,20 @@ async function runSocialPublicationsCycle(): Promise<{ httpStatus: number; body:
   } catch (error) {
     radar = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
   }
+  // Investigador de algoritmos: 1x por dia a partir das 8h (feeds oficiais Meta, YouTube, Google).
+  let investigador: any = null;
+  try {
+    investigador = await investigar({ budgetMs: Math.min(120_000, remaining()) });
+  } catch (error) {
+    investigador = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
+  }
   if (result.status === 'skipped_concurrent') {
-    return { httpStatus: 409, body: { success: false, status: result.status, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado, radar } };
+    return { httpStatus: 409, body: { success: false, status: result.status, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado, radar, investigador } };
   }
   if (result.status === 'error') {
-    return { httpStatus: 500, body: { success: false, status: result.status, error: result.error, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado, radar } };
+    return { httpStatus: 500, body: { success: false, status: result.status, error: result.error, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado, radar, investigador } };
   }
-  return { httpStatus: 200, body: { ...result, autopilotHourly, dailyMarketing, dailyBlog, aprendizado, radar } };
+  return { httpStatus: 200, body: { ...result, autopilotHourly, dailyMarketing, dailyBlog, aprendizado, radar, investigador } };
 }
 
 router.post('/cron/social-publications', asyncRoute(async (req, res) => {
@@ -1800,6 +1808,16 @@ router.post('/admin/aprendizado/coletar', requireAdmin, asyncRoute(async (_req: 
 // Diagnóstico das conexões (Facebook, Search Console, YouTube) perguntando às próprias plataformas.
 router.get('/admin/diagnostico-conexoes', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
   res.json(await diagnosticarConexoes());
+}));
+
+// Investigador de algoritmos (painel do admin).
+router.get('/admin/investigador', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
+  res.json(await painelInvestigador());
+}));
+
+router.post('/admin/investigador/atualizar', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
+  const resumo = await investigar({ budgetMs: 150_000, force: true });
+  res.json({ resumo, ...(await painelInvestigador()) });
 }));
 
 // Laboratório A/B (painel do admin).

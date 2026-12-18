@@ -4,6 +4,7 @@ import type { Campaign, Company, ScheduledPost } from '../types';
 import { AprendizadoIA } from '../components/AprendizadoIA';
 import { RadarTendencias } from '../components/RadarTendencias';
 import { LaboratorioAB } from '../components/LaboratorioAB';
+import { InvestigadorAlgoritmos } from '../components/InvestigadorAlgoritmos';
 
 interface Props { selectedCompany: Company|null; campaigns: Campaign[]; scheduledPosts: ScheduledPost[]; onNavigate:(tab:string)=>void; isAdmin?: boolean; companies?: Company[]; }
 
@@ -40,6 +41,7 @@ export const AnalyticsPage: React.FC<Props> = ({ selectedCompany, campaigns, sch
     {isAdmin && <RadarTendencias projectNames={Object.fromEntries(companies.map((c) => [c.id, c.name]))}/>}
     {isAdmin && <AprendizadoIA projectNames={Object.fromEntries(companies.map((c) => [c.id, c.name]))}/>}
     {isAdmin && <LaboratorioAB projectNames={Object.fromEntries(companies.map((c) => [c.id, c.name]))}/>}
+    {isAdmin && <InvestigadorAlgoritmos/>}
     <section className="froc-panel"><div className="mb-4 flex items-center justify-between"><h3 className="froc-section-title">Métricas registradas nas campanhas</h3><span className="text-[10px] text-slate-500">Sem estimativas</span></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[['Alcance',totals.reach],['Cliques',totals.clicks],['Leads',totals.leads],['Conversões',totals.conversions]].map(([label,value]) => <div key={String(label)} className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4"><div className="text-[10px] font-bold uppercase text-slate-500">{label}</div><div className="mt-1 text-2xl font-black text-white">{Number(value).toLocaleString('pt-BR')}</div></div>)}</div><p className="mt-4 flex items-start gap-2 text-[10px] leading-5 text-slate-500"><Share2 size={13} className="mt-1 shrink-0"/>Quando a API da rede não fornecer uma métrica, o valor permanece zero; o Portal não fabrica resultados.</p></section>
   </div>;
 };
