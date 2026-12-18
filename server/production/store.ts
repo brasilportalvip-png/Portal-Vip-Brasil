@@ -440,7 +440,8 @@ export const COLLECTIONS = {
   rateLimits: 'rateLimits',
   usedImageHashes: 'usedImageHashes',
   articleVersions: 'articleVersions',
-  socialLearning: 'socialLearning'
+  socialLearning: 'socialLearning',
+  trendRadar: 'trendRadar'
 } as const;
 
 export type DatabaseHealth = {
