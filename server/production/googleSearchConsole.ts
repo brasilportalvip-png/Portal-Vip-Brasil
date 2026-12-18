@@ -44,10 +44,32 @@ export interface GoogleSearchConsoleSitemapInfo {
  * Diferencia explicitamente: credenciais ausentes, falha de autenticação, falta de permissão e conexão funcional.
  * Fail-Closed & Sem Falsificações: Não simula métricas falsas.
  */
+/**
+ * Credenciais da conta de serviço. Sem variáveis próprias do Search Console, usa a mesma conta de
+ * serviço do Firebase Admin que já está na Vercel: basta adicionar o e-mail dela como usuário da
+ * propriedade no Search Console (nenhuma chave nova precisa ser criada ou copiada).
+ */
+function searchConsoleCredentials(): { email?: string; key?: string } {
+  const email = process.env.GOOGLE_SEARCH_CONSOLE_CLIENT_EMAIL || process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  const key = process.env.GOOGLE_SEARCH_CONSOLE_PRIVATE_KEY || process.env.GOOGLE_PRIVATE_KEY;
+  if (email && key) return { email, key };
+  if (process.env.NODE_ENV === 'test') return {};
+  return { email: process.env.FIREBASE_ADMIN_CLIENT_EMAIL, key: process.env.FIREBASE_ADMIN_PRIVATE_KEY };
+}
+
+/** Propriedade "prefixo de URL" do Search Console: o identificador termina com "/". */
+export function defaultSearchConsoleSiteUrl(): string {
+  return process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL || config.appUrl.replace(/\/$/, '') + '/';
+}
+
+/** E-mail (público, não é segredo) da conta de serviço que precisa ter acesso à propriedade. */
+export function searchConsoleServiceAccountEmail(): string {
+  return searchConsoleCredentials().email || '';
+}
+
 export async function getGoogleSearchConsoleStatus(): Promise<GoogleSearchConsoleStatus> {
-  const serviceAccountEmail = process.env.GOOGLE_SEARCH_CONSOLE_CLIENT_EMAIL || process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const privateKey = process.env.GOOGLE_SEARCH_CONSOLE_PRIVATE_KEY || process.env.GOOGLE_PRIVATE_KEY;
-  const siteUrl = process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL || config.appUrl.replace(/\/$/, '');
+  const { email: serviceAccountEmail, key: privateKey } = searchConsoleCredentials();
+  const siteUrl = defaultSearchConsoleSiteUrl();
 
   const hasCredentials = Boolean(serviceAccountEmail && privateKey);
 
@@ -127,8 +149,9 @@ export async function getGoogleSearchConsoleStatus(): Promise<GoogleSearchConsol
  * Obtém token OAuth2 via JWT de Conta de Serviço Google para a API Webmasters/Search Console.
  */
 async function getSearchConsoleAccessToken(): Promise<string | null> {
-  const email = process.env.GOOGLE_SEARCH_CONSOLE_CLIENT_EMAIL || process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  let key = process.env.GOOGLE_SEARCH_CONSOLE_PRIVATE_KEY || process.env.GOOGLE_PRIVATE_KEY;
+  const creds = searchConsoleCredentials();
+  const email = creds.email;
+  let key = creds.key;
 
   if (!email || !key) return null;
   key = key.replace(/\\n/g, '\n');
@@ -201,7 +224,7 @@ export async function listSearchConsoleSitemaps(): Promise<{
     };
   }
 
-  const siteUrl = encodeURIComponent(status.siteUrl || config.appUrl.replace(/\/$/, ''));
+  const siteUrl = encodeURIComponent(status.siteUrl || defaultSearchConsoleSiteUrl());
   const apiUrl = `https://www.googleapis.com/webmasters/v3/sites/${siteUrl}/sitemaps`;
 
   try {
@@ -268,7 +291,7 @@ export async function submitSearchConsoleSitemap(feedpath: string): Promise<{
     };
   }
 
-  const siteUrl = encodeURIComponent(status.siteUrl || config.appUrl.replace(/\/$/, ''));
+  const siteUrl = encodeURIComponent(status.siteUrl || defaultSearchConsoleSiteUrl());
   const sitemapUrl = encodeURIComponent(feedpath);
   const apiUrl = `https://www.googleapis.com/webmasters/v3/sites/${siteUrl}/sitemaps/${sitemapUrl}`;
 
@@ -347,7 +370,7 @@ export async function querySearchAnalytics(options: {
     };
   }
 
-  const siteUrl = encodeURIComponent(status.siteUrl || config.appUrl.replace(/\/$/, ''));
+  const siteUrl = encodeURIComponent(status.siteUrl || defaultSearchConsoleSiteUrl());
   const apiUrl = `https://www.googleapis.com/webmasters/v3/sites/${siteUrl}/searchAnalytics/query`;
 
   const now = new Date();
@@ -381,7 +404,9 @@ export async function querySearchAnalytics(options: {
         totalImpressions: 0,
         averageCtr: 0,
         averagePosition: 0,
-        error: `API Google Search Console retornou HTTP ${res.status}: ${errText.slice(0, 300)}`
+        error: res.status === 403
+          ? `Sem permissão no Search Console: adicione ${searchConsoleServiceAccountEmail() || 'a conta de serviço'} como usuário (acesso "Restrito") da propriedade ${status.siteUrl || defaultSearchConsoleSiteUrl()}.`
+          : `API Google Search Console retornou HTTP ${res.status}: ${errText.slice(0, 300)}`
       };
     }
 

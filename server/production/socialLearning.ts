@@ -116,6 +116,7 @@ export interface ResumoColeta {
   falhas?: number;
   projetosAtualizados?: number;
   avisos?: string[];
+  motivosFalha?: Array<{ rede: string; erro: string; vezes: number }>;
 }
 
 /**
@@ -143,6 +144,14 @@ export async function coletarEAprender(options: { budgetMs: number; nowMs?: numb
 
   const tokens = new Map<string, { token: string } | { erro: string; reconectar?: boolean }>();
   const avisos = new Set<string>();
+  // Motivos das falhas agrupados (rede + mensagem), para o painel mostrar o porquê.
+  const motivos = new Map<string, { rede: string; erro: string; vezes: number }>();
+  const anotarFalha = (rede: string, erro: string) => {
+    const chave = `${rede}|${erro}`;
+    const m = motivos.get(chave) || { rede, erro, vezes: 0 };
+    m.vezes += 1;
+    motivos.set(chave, m);
+  };
   let chamadas = 0;
   let lidos = 0;
   let falhas = 0;
@@ -177,6 +186,7 @@ export async function coletarEAprender(options: { budgetMs: number; nowMs?: numb
       const tk = await tokenPara(post, rede);
       if ('erro' in tk) {
         erros[rede] = tk.erro;
+        anotarFalha(rede, tk.erro);
         if (tk.reconectar) avisos.add(`Reconecte o ${rede} no Portal (Redes Sociais) para a IA ler os resultados.`);
         continue;
       }
@@ -188,6 +198,7 @@ export async function coletarEAprender(options: { budgetMs: number; nowMs?: numb
       } else {
         falhas += 1;
         erros[rede] = lido.erro || 'Falha ao ler.';
+        anotarFalha(rede, erros[rede]);
         if (lido.reconectar) avisos.add(rede === 'youtube'
           ? 'Reconecte o YouTube uma vez no Portal (Redes Sociais) para liberar a leitura de visualizações.'
           : `Reconecte o ${rede} no Portal (Redes Sociais) para a IA ler os resultados.`);
@@ -237,7 +248,8 @@ export async function coletarEAprender(options: { budgetMs: number; nowMs?: numb
   }
 
   const resumo: ResumoColeta = {
-    ran: true, postsNaJanela: posts.length, lidos, falhas, projetosAtualizados, avisos: [...avisos]
+    ran: true, postsNaJanela: posts.length, lidos, falhas, projetosAtualizados, avisos: [...avisos],
+    motivosFalha: [...motivos.values()].sort((a, b) => b.vezes - a.vezes).slice(0, 5)
   };
   await statusRef.set({ ...resumo, runningSince: null, finishedAt: nowIso(), durationMs: Date.now() - startedAt }, { merge: true }).catch(() => undefined);
   cacheBloco.clear();
