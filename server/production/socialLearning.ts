@@ -53,12 +53,22 @@ export async function lerMetricasDaRede(rede: RedeMedida, externalId: string, to
   const id = encodeURIComponent(externalId);
   try {
     if (rede === 'facebook') {
-      const base = 'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)';
-      let r = await getJson(graph(`${id}?fields=${encodeURIComponent(base + ',shares')}&access_token=${encodeURIComponent(token)}`));
-      // Fotos e vídeos não têm o campo "shares": tenta de novo sem ele.
-      if (r.status >= 400) r = await getJson(graph(`${id}?fields=${encodeURIComponent(base)}&access_token=${encodeURIComponent(token)}`));
-      if (r.status >= 400) return { ok: false, erro: sanitizeSecretText(r.json?.error?.message || `HTTP ${r.status}`).slice(0, 200), reconectar: r.status === 401 || r.json?.error?.code === 190 };
-      return { ok: true, metricas: lerMetricasFacebook(r.json) };
+      // Do mais completo para o mais simples:
+      // - comentários exigem a permissão pages_read_user_content (revisão da Meta), que o Portal não pede;
+      // - fotos e vídeos não têm o campo "shares".
+      // A primeira combinação aceita pela Meta vale; reações (curtidas) só precisam de pages_read_engagement.
+      const reacoes = 'reactions.summary(total_count).limit(0)';
+      const comentarios = 'comments.summary(total_count).limit(0)';
+      const tentativas = [`${reacoes},${comentarios},shares`, `${reacoes},shares`, `${reacoes},${comentarios}`, reacoes];
+      let r: { status: number; json: any } = { status: 0, json: {} };
+      for (const campos of tentativas) {
+        r = await getJson(graph(`${id}?fields=${encodeURIComponent(campos)}&access_token=${encodeURIComponent(token)}`));
+        if (r.status < 400) return { ok: true, metricas: lerMetricasFacebook(r.json) };
+        // Token inválido ou post apagado: não adianta tentar outras combinações.
+        const code = r.json?.error?.code;
+        if (r.status === 401 || code === 190 || code === 803) break;
+      }
+      return { ok: false, erro: sanitizeSecretText(r.json?.error?.message || `HTTP ${r.status}`).slice(0, 200), reconectar: r.status === 401 || r.json?.error?.code === 190 };
     }
     if (rede === 'instagram') {
       const r = await getJson(graph(`${id}?fields=like_count,comments_count&access_token=${encodeURIComponent(token)}`));

@@ -224,3 +224,54 @@ test('YouTube sem a permissão de leitura pede para reconectar uma vez', async (
     setLearningFetchForTesting(null);
   }
 });
+
+test('Facebook sem a permissão de comentários: lê reações e compartilhamentos mesmo assim', async () => {
+  const { lerMetricasDaRede } = await import('../server/production/socialLearning.js');
+  const vistos: string[] = [];
+  setLearningFetchForTesting(async (url) => {
+    vistos.push(decodeURIComponent(url));
+    if (decodeURIComponent(url).includes('comments.summary')) {
+      return respostaJson(400, { error: { code: 10, message: "(#10) This endpoint requires the 'pages_read_user_content' permission or the 'Page Public Content Access' feature." } });
+    }
+    return respostaJson(200, { reactions: { summary: { total_count: 21 } }, shares: { count: 4 } });
+  });
+  try {
+    const r = await lerMetricasDaRede('facebook', '111_222', 'tok');
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(r.metricas, { curtidas: 21, comentarios: 0, compartilhamentos: 4, visualizacoes: null });
+    assert.equal(vistos.length, 2);
+    assert.ok(!vistos[1].includes('comments'));
+  } finally {
+    setLearningFetchForTesting(null);
+  }
+});
+
+test('Facebook: foto sem "shares" e sem permissão de comentários cai para só reações', async () => {
+  const { lerMetricasDaRede } = await import('../server/production/socialLearning.js');
+  setLearningFetchForTesting(async (url) => {
+    const u = decodeURIComponent(url);
+    if (u.includes('comments.summary')) return respostaJson(400, { error: { code: 10, message: '(#10) permission' } });
+    if (u.includes('shares')) return respostaJson(400, { error: { code: 100, message: '(#100) Tried accessing nonexisting field (shares)' } });
+    return respostaJson(200, { reactions: { summary: { total_count: 9 } } });
+  });
+  try {
+    const r = await lerMetricasDaRede('facebook', '333', 'tok');
+    assert.deepEqual(r.metricas, { curtidas: 9, comentarios: 0, compartilhamentos: 0, visualizacoes: null });
+  } finally {
+    setLearningFetchForTesting(null);
+  }
+});
+
+test('Facebook: token vencido não fica tentando outras combinações', async () => {
+  const { lerMetricasDaRede } = await import('../server/production/socialLearning.js');
+  let chamadas = 0;
+  setLearningFetchForTesting(async () => { chamadas += 1; return respostaJson(400, { error: { code: 190, message: 'expired' } }); });
+  try {
+    const r = await lerMetricasDaRede('facebook', '1', 'tok');
+    assert.equal(r.ok, false);
+    assert.equal(r.reconectar, true);
+    assert.equal(chamadas, 1);
+  } finally {
+    setLearningFetchForTesting(null);
+  }
+});
