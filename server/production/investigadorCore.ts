@@ -34,6 +34,11 @@ export interface Descoberta {
   impacto: string;
   /** Instrução prática para os posts; vazio quando a novidade é só informativa. */
   recomendacao: string;
+  /**
+   * "post": muda como o texto/formato do post deve ser escrito (entra no pedido à IA).
+   * "acao_manual": algo que a pessoa faz fora do post (ferramenta, relatório, configuração) — só aparece no painel.
+   */
+  tipo: 'post' | 'acao_manual';
   confianca: 'confirmado_oficial' | 'indicio';
   relevancia: number;
   descobertoEm: string;
@@ -85,10 +90,11 @@ Ignore notícias corporativas, de segurança, de produtos sem efeito para quem p
 Regras obrigatórias:
 1. Não invente nada além do que a notícia diz. Se a notícia não diz como afeta o alcance, não afirme que afeta.
 2. "confianca": "confirmado_oficial" só quando a própria notícia afirma a mudança; senão "indicio".
-3. "recomendacao": uma instrução curta e prática para os próximos posts (ex.: "No Instagram, prefira Reels de até 90 s com legenda no vídeo."). Deixe vazio se não houver ação prática.
+3. "recomendacao": uma instrução curta e prática (ex.: "No Instagram, prefira Reels de até 90 s com legenda no vídeo."). Deixe vazio se não houver ação prática.
+   "tipo": "post" SOMENTE quando a recomendação muda como o texto ou o formato de um post deve ser escrito por quem gera o post (título, legenda, tamanho, formato, chamada). Use "acao_manual" para tudo que é feito fora do post: usar uma ferramenta ou app, ver um relatório, configurar uma conta, testar miniaturas, integrar uma API.
 4. Cada descoberta deve citar o id exato da notícia.
 Escreva tudo em português do Brasil ("titulo" = título da notícia traduzido).
-Responda SOMENTE JSON: {"descobertas":[{"noticiaId":"","titulo":"","plataforma":"facebook|instagram|youtube|google|whatsapp|threads|geral","oQueMudou":"","impacto":"","recomendacao":"","confianca":"confirmado_oficial|indicio","relevancia":1}]}
+Responda SOMENTE JSON: {"descobertas":[{"noticiaId":"","titulo":"","plataforma":"facebook|instagram|youtube|google|whatsapp|threads|geral","oQueMudou":"","impacto":"","recomendacao":"","tipo":"post|acao_manual","confianca":"confirmado_oficial|indicio","relevancia":1}]}
 Se nenhuma notícia for relevante, responda {"descobertas":[]}.`;
 }
 
@@ -127,6 +133,8 @@ export function validarDescobertas(texto: string, noticias: Noticia[], nowIso: s
       oQueMudou,
       impacto: String(d?.impacto || '').trim().slice(0, 300),
       recomendacao: String(d?.recomendacao || '').trim().slice(0, 240),
+      // Na dúvida, não entra no pedido do post (só no painel).
+      tipo: d?.tipo === 'post' ? 'post' : 'acao_manual',
       confianca: d?.confianca === 'confirmado_oficial' ? 'confirmado_oficial' : 'indicio',
       relevancia: Math.min(5, Math.max(1, Math.round(Number(d?.relevancia) || 3))),
       descobertoEm: nowIso
@@ -142,10 +150,10 @@ export function juntarMemoria(antigas: Descoberta[], novas: Descoberta[], limite
   return todas.sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, limite);
 }
 
-/** Recomendações em vigor: com ação prática, relevância 3+, publicadas há menos de 60 dias. */
+/** Recomendações em vigor para os posts: tipo "post", relevância 3+, publicadas há menos de 60 dias. Descobertas antigas sem tipo não entram. */
 export function recomendacoesAtivas(descobertas: Descoberta[], nowMs: number): Descoberta[] {
   return (descobertas || [])
-    .filter((d) => d.recomendacao && d.relevancia >= 3 && Number.isFinite(Date.parse(d.data)) && nowMs - Date.parse(d.data) <= VALIDADE_DESCOBERTA_MS)
+    .filter((d) => d.recomendacao && d.tipo === 'post' && d.relevancia >= 3 && Number.isFinite(Date.parse(d.data)) && nowMs - Date.parse(d.data) <= VALIDADE_DESCOBERTA_MS)
     .sort((a, b) => b.relevancia - a.relevancia || String(b.data).localeCompare(String(a.data)))
     .slice(0, 4);
 }
