@@ -275,3 +275,38 @@ test('Facebook: token vencido não fica tentando outras combinações', async ()
     setLearningFetchForTesting(null);
   }
 });
+
+test('Facebook sem permissão: para de insistir e deixa as chamadas para o Instagram', async () => {
+  await semear();
+  const urls: string[] = [];
+  setLearningFetchForTesting(async (url) => {
+    urls.push(url);
+    if (url.includes('fb_')) return respostaJson(400, { error: { code: 10, message: "(#10) This endpoint requires the 'pages_read_user_content' permission" } });
+    return respostaJson(200, { like_count: 7, comments_count: 1 });
+  });
+  try {
+    const r = await coletarEAprender({ budgetMs: 60_000, force: true });
+    const fb = urls.filter((u) => u.includes('fb_'));
+    assert.equal(fb.length, 4, 'só o primeiro post do Facebook (4 combinações de campos)');
+    assert.equal(r.lidos, 6, 'os 6 posts do Instagram foram lidos');
+    assert.equal(r.falhas, 1);
+    assert.ok(r.avisos!.some((a) => /pages_read_user_content/.test(a)), JSON.stringify(r.avisos));
+  } finally {
+    setLearningFetchForTesting(null);
+  }
+});
+
+test('Permissão de leitura do Facebook só é pedida quando liberada no app da Meta', async () => {
+  const { createOAuthUrl } = await import('../server/production/social.js');
+  resetMemoryDb();
+  const escopos = async () => (new URL((await createOAuthUrl({ provider: 'facebook', userId: 'u1', companyId: 'c1' })).url).searchParams.get('scope') || '').split(',');
+  try {
+    assert.ok(!(await escopos()).includes('pages_read_user_content'));
+    process.env.META_FACEBOOK_READ_USER_CONTENT = '1';
+    const com = await escopos();
+    assert.ok(com.includes('pages_read_user_content'));
+    assert.ok(com.includes('pages_manage_posts'));
+  } finally {
+    delete process.env.META_FACEBOOK_READ_USER_CONTENT;
+  }
+});
