@@ -64,6 +64,7 @@ import { redoTodayMissingPublications } from './redoToday.js';
 import { sanitizeSecretText } from './aiErrorDiagnostic.js';
 import { inventoryAllArticlesFailClosed, recoverArticleBatch } from './articleRecoveryEngine.js';
 import { coletarEAprender, painelAprendizado } from './socialLearning.js';
+import { atualizarRadar, painelRadar } from './radarTendencias.js';
 import { getGoogleSearchConsoleStatus, listSearchConsoleSitemaps, submitSearchConsoleSitemap, querySearchAnalytics } from './googleSearchConsole.js';
 
 const router = Router();
@@ -723,13 +724,20 @@ async function runSocialPublicationsCycle(): Promise<{ httpStatus: number; body:
   } catch (error) {
     aprendizado = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
   }
+  // Radar de tendências: 1x por dia a partir das 7h (Google Trends, Search Console, YouTube).
+  let radar: any = null;
+  try {
+    radar = await atualizarRadar({ budgetMs: Math.min(120_000, remaining()) });
+  } catch (error) {
+    radar = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
+  }
   if (result.status === 'skipped_concurrent') {
-    return { httpStatus: 409, body: { success: false, status: result.status, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado } };
+    return { httpStatus: 409, body: { success: false, status: result.status, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado, radar } };
   }
   if (result.status === 'error') {
-    return { httpStatus: 500, body: { success: false, status: result.status, error: result.error, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado } };
+    return { httpStatus: 500, body: { success: false, status: result.status, error: result.error, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado, radar } };
   }
-  return { httpStatus: 200, body: { ...result, autopilotHourly, dailyMarketing, dailyBlog, aprendizado } };
+  return { httpStatus: 200, body: { ...result, autopilotHourly, dailyMarketing, dailyBlog, aprendizado, radar } };
 }
 
 router.post('/cron/social-publications', asyncRoute(async (req, res) => {
@@ -1774,6 +1782,16 @@ router.get('/admin/aprendizado', requireAdmin, asyncRoute(async (_req: Authentic
 router.post('/admin/aprendizado/coletar', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
   const resumo = await coletarEAprender({ budgetMs: 80_000, force: true });
   res.json({ resumo, ...(await painelAprendizado()) });
+}));
+
+// Radar de tendências (painel do admin).
+router.get('/admin/radar', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
+  res.json(await painelRadar());
+}));
+
+router.post('/admin/radar/atualizar', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
+  const resumo = await atualizarRadar({ budgetMs: 150_000, force: true });
+  res.json({ resumo, ...(await painelRadar()) });
 }));
 
 router.get('/admin/overview', requireAdmin, asyncRoute(async (req: AuthenticatedRequest, res) => {

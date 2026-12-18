@@ -1,4 +1,5 @@
 import { generateAutopilotPost, generateMarketingImage, startVideoGenerationJob } from './ai.js';
+import { temaAutopilotComRadar } from './radarTendencias.js';
 import { getPortalProjectFromDb, listAllPortalProjectsFromDb } from './almaPortfolio.js';
 import { COLLECTIONS, createNotification, firestore, newId, nowIso } from './store.js';
 import { isManualPublishChannel, normalizeProvider, type SocialProvider } from './social.js';
@@ -415,10 +416,12 @@ export async function executeAutopilotJob(
     const activeScheduledTargets = effectiveMode === 'automatic' ? readyTargets : [];
 
     // 1. Gera texto estratégico do post
+    // Tema do dia: a oportunidade mais forte do radar de tendências (ou o tema padrão).
+    const topicoAutopilot = await temaAutopilotComRadar(company.id, `Conteúdo estratégico atual para ${company.name}`);
     const generated = await generateAutopilotPost({
       userId: ap.userId,
       company,
-      topic: `Conteúdo estratégico atual para ${company.name}`,
+      topic: topicoAutopilot,
       platform: targets.map((item) => item.label).join(', '),
       goal: ap.primaryGoal || 'Atrair clientes e gerar autoridade'
     });

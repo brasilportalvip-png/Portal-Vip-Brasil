@@ -6,6 +6,7 @@ import { findSocialConnection, isTextAutoPublishSupported, type SocialProvider }
 import { COLLECTIONS, createNotification, firestore, nowIso, stableId } from './store.js';
 import { isGlobalAutomationEnabled, isProjectAutomationEnabled } from './automationGate.js';
 import { carregarBlocoAprendizado } from './socialLearning.js';
+import { carregarBlocoRadar } from './radarTendencias.js';
 
 export interface AntiFallModelAttempt {
   model: string;
@@ -334,9 +335,10 @@ Requisitos Estratégicos:
 Responda em JSON com: "headline", "body", "cta", "hashtags", "keywords", "visualPrompt", "targetPlatform".`;
       // A IA aplica sozinha o que aprendeu com os resultados reais deste projeto.
       const aprendido = await carregarBlocoAprendizado(project.id);
+      const radar = await carregarBlocoRadar(project.id);
 
       const generated = await executeAiWith2SecAntiFall({
-        prompt: prompt + aprendido,
+        prompt: prompt + aprendido + radar,
         systemInstruction: 'Você é o Diretor de Marketing do Portal Vip Brasil. Nunca misture identidade, links, aplicativos ou características entre projetos.',
         jsonOutput: true,
         maxTokens: 2500,
