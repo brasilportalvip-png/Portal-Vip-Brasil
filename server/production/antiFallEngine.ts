@@ -8,6 +8,7 @@ import { isGlobalAutomationEnabled, isProjectAutomationEnabled } from './automat
 import { carregarBlocoAprendizado } from './socialLearning.js';
 import { carregarBlocoRadar } from './radarTendencias.js';
 import { reservarBraco } from './laboratorio.js';
+import { carregarBlocoInvestigador } from './investigador.js';
 
 export interface AntiFallModelAttempt {
   model: string;
@@ -337,11 +338,12 @@ Responda em JSON com: "headline", "body", "cta", "hashtags", "keywords", "visual
       // A IA aplica sozinha o que aprendeu com os resultados reais deste projeto.
       const aprendido = await carregarBlocoAprendizado(project.id);
       const radar = await carregarBlocoRadar(project.id);
+      const novidades = await carregarBlocoInvestigador();
       // Laboratório A/B: este post entra no teste do projeto (versão A ou B, alternando).
       const lab = await reservarBraco(project.id);
 
       const generated = await executeAiWith2SecAntiFall({
-        prompt: prompt + aprendido + radar + (lab?.bloco || ''),
+        prompt: prompt + aprendido + radar + novidades + (lab?.bloco || ''),
         systemInstruction: 'Você é o Diretor de Marketing do Portal Vip Brasil. Nunca misture identidade, links, aplicativos ou características entre projetos.',
         jsonOutput: true,
         maxTokens: 2500,

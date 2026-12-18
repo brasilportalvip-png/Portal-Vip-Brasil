@@ -10,6 +10,7 @@ import { diagnoseAiError, calculateNextAttemptAt, sanitizeSecretText } from './a
 import { normalizeProvider } from './social.js';
 import { carregarBlocoAprendizado } from './socialLearning.js';
 import { carregarBlocoRadar } from './radarTendencias.js';
+import { carregarBlocoInvestigador } from './investigador.js';
 import { checkUniversalConnectionReady } from './socialMediaPublisher.js';
 import { computePerceptualHash, checkImageUniqueness, recordImageFingerprint } from './imageGuard.js';
 import { assertAutomationAllowed } from './automationGate.js';
@@ -556,11 +557,13 @@ Responda SOMENTE JSON: {"headline":"","body":"","cta":"","hashtags":[""],"visual
   const aprendido = await carregarBlocoAprendizado(data.company?.id);
   // Assuntos em alta ligados ao projeto (radar de tendências do dia).
   const radar = await carregarBlocoRadar(data.company?.id);
+  // Novidades oficiais das redes em vigor (investigador de algoritmos).
+  const novidades = await carregarBlocoInvestigador();
   return executeAi<any>({
     userId: data.userId,
     company: data.company,
     operation: 'full_post',
-    prompt: prompt + aprendido + radar,
+    prompt: prompt + aprendido + radar + novidades,
     jsonOutput: true,
     parse: parseAiJson
   });
@@ -575,12 +578,14 @@ Responda SOMENTE JSON: {"headline":"","body":"","cta":"","hashtags":[""],"visual
   const aprendido = await carregarBlocoAprendizado(data.company?.id);
   // Assuntos em alta ligados ao projeto (radar de tendências do dia).
   const radar = await carregarBlocoRadar(data.company?.id);
+  // Novidades oficiais das redes em vigor (investigador de algoritmos).
+  const novidades = await carregarBlocoInvestigador();
   return executeAi<any>({
     userId: data.userId,
     company: data.company,
     operation: 'autopilot_cycle',
     // Instrução do teste A/B (laboratório), quando o post faz parte de um.
-    prompt: prompt + aprendido + radar + (data.instrucaoExtra || ''),
+    prompt: prompt + aprendido + radar + novidades + (data.instrucaoExtra || ''),
     jsonOutput: true,
     parse: parseAiJson
   });
