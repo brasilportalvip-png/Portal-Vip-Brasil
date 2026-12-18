@@ -30,6 +30,8 @@ export interface ItemMedido {
   formato: Formato;
   publicadoEm: string;
   metricas: Metricas;
+  /** Teste A/B em que o post entrou (laboratório), quando houver. */
+  laboratorio?: { experimentoId: string; hipotese: string; braco: 'A' | 'B' } | null;
 }
 
 export interface Licao {
@@ -109,7 +111,7 @@ export function horaBrasilia(iso: string): number | null {
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 
-interface Divisao {
+export interface Divisao {
   chave: string;
   grupo: (item: ItemMedido) => boolean | null;
   sim: { texto: string; instrucao: string };
@@ -125,7 +127,7 @@ function periodo(item: ItemMedido): 'manha' | 'tarde' | 'noite' | null {
   return null;
 }
 
-const DIVISOES: Divisao[] = [
+export const DIVISOES: Divisao[] = [
   {
     chave: 'titulo_pergunta',
     grupo: (i) => i.titulo.includes('?'),

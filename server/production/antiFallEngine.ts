@@ -7,6 +7,7 @@ import { COLLECTIONS, createNotification, firestore, nowIso, stableId } from './
 import { isGlobalAutomationEnabled, isProjectAutomationEnabled } from './automationGate.js';
 import { carregarBlocoAprendizado } from './socialLearning.js';
 import { carregarBlocoRadar } from './radarTendencias.js';
+import { reservarBraco } from './laboratorio.js';
 
 export interface AntiFallModelAttempt {
   model: string;
@@ -336,9 +337,11 @@ Responda em JSON com: "headline", "body", "cta", "hashtags", "keywords", "visual
       // A IA aplica sozinha o que aprendeu com os resultados reais deste projeto.
       const aprendido = await carregarBlocoAprendizado(project.id);
       const radar = await carregarBlocoRadar(project.id);
+      // Laboratório A/B: este post entra no teste do projeto (versão A ou B, alternando).
+      const lab = await reservarBraco(project.id);
 
       const generated = await executeAiWith2SecAntiFall({
-        prompt: prompt + aprendido + radar,
+        prompt: prompt + aprendido + radar + (lab?.bloco || ''),
         systemInstruction: 'Você é o Diretor de Marketing do Portal Vip Brasil. Nunca misture identidade, links, aplicativos ou características entre projetos.',
         jsonOutput: true,
         maxTokens: 2500,
@@ -388,7 +391,8 @@ Responda em JSON com: "headline", "body", "cta", "hashtags", "keywords", "visual
           modelUsed: generated.modelUsed,
           tier: generated.versionTier,
           dailyDate: todayDate,
-          scheduledPlatforms
+          scheduledPlatforms,
+          laboratorio: lab?.etiqueta || null
         },
         createdAt: nowIso(),
         updatedAt: nowIso()

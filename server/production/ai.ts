@@ -566,7 +566,7 @@ Responda SOMENTE JSON: {"headline":"","body":"","cta":"","hashtags":[""],"visual
   });
 }
 
-export async function generateAutopilotPost(data: { userId: string; company?: any; topic: string; platform?: string; goal?: string; tone?: string }) {
+export async function generateAutopilotPost(data: { userId: string; company?: any; topic: string; platform?: string; goal?: string; tone?: string; instrucaoExtra?: string }) {
   const prompt = `Crie um post completo e verdadeiro para ${data.platform || 'Instagram'} sobre "${data.topic}".
 Objetivo: ${data.goal || 'engajamento e vendas'}.
 Tom: ${data.tone || 'persuasivo e profissional'}.
@@ -579,7 +579,8 @@ Responda SOMENTE JSON: {"headline":"","body":"","cta":"","hashtags":[""],"visual
     userId: data.userId,
     company: data.company,
     operation: 'autopilot_cycle',
-    prompt: prompt + aprendido + radar,
+    // Instrução do teste A/B (laboratório), quando o post faz parte de um.
+    prompt: prompt + aprendido + radar + (data.instrucaoExtra || ''),
     jsonOutput: true,
     parse: parseAiJson
   });

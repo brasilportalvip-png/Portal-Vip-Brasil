@@ -13,6 +13,7 @@ import { config } from '../config/index.js';
 import { COLLECTIONS, firestore, nowIso } from './store.js';
 import { ensureValidSocialAccessToken, findSocialConnection } from './social.js';
 import { sanitizeSecretText } from './aiErrorDiagnostic.js';
+import { avaliarLaboratorios, carregarBlocoRegrasLaboratorio } from './laboratorio.js';
 import {
   type Aprendizado, type ItemMedido, type Licao, type Metricas, type RedeMedida,
   REDES_MEDIDAS, aprenderPadroes, blocoPromptAprendizado, diferencasLicoes, formatoDoConteudo,
@@ -120,7 +121,9 @@ async function resumoConteudo(post: any): Promise<any> {
     titulo: String(c?.headline || c?.title || '').slice(0, 160),
     inicio: String(c?.body || '').replace(/\s+/g, ' ').trim().slice(0, 220),
     hashtags: Array.isArray(c?.hashtags) ? c.hashtags.length : 0,
-    formato: formatoDoConteudo(c)
+    formato: formatoDoConteudo(c),
+    // Etiqueta do teste A/B (laboratório), quando o post fez parte de um.
+    laboratorio: c?.metadata?.laboratorio || null
   };
 }
 
@@ -131,6 +134,7 @@ export interface ResumoColeta {
   lidos?: number;
   falhas?: number;
   projetosAtualizados?: number;
+  testesConcluidos?: number;
   avisos?: string[];
   motivosFalha?: Array<{ rede: string; erro: string; vezes: number }>;
 }
@@ -250,7 +254,8 @@ export async function coletarEAprender(options: { budgetMs: number; nowMs?: numb
         postId: post.id, projectId, rede,
         titulo: String(a.conteudo.titulo || ''), inicio: String(a.conteudo.inicio || ''),
         hashtags: Number(a.conteudo.hashtags || 0), formato: a.conteudo.formato || 'texto',
-        publicadoEm: String(post.publishedAt || ''), metricas: m
+        publicadoEm: String(post.publishedAt || ''), metricas: m,
+        laboratorio: a.conteudo.laboratorio || null
       });
       itensPorProjeto.set(projectId, lista);
     }
@@ -273,8 +278,12 @@ export async function coletarEAprender(options: { budgetMs: number; nowMs?: numb
     projetosAtualizados += 1;
   }
 
+  // Laboratório A/B: conclui os testes que já têm dados (vencedor vira regra do projeto).
+  let testesConcluidos = 0;
+  try { testesConcluidos = await avaliarLaboratorios(itensPorProjeto, nowMs); } catch { testesConcluidos = 0; }
+
   const resumo: ResumoColeta = {
-    ran: true, postsNaJanela: posts.length, lidos, falhas, projetosAtualizados, avisos: [...avisos],
+    ran: true, postsNaJanela: posts.length, lidos, falhas, projetosAtualizados, testesConcluidos, avisos: [...avisos],
     motivosFalha: [...motivos.values()].sort((a, b) => b.vezes - a.vezes).slice(0, 5)
   };
   await statusRef.set({ ...resumo, runningSince: null, finishedAt: nowIso(), durationMs: Date.now() - startedAt }, { merge: true }).catch(() => undefined);
@@ -294,7 +303,8 @@ export async function carregarBlocoAprendizado(projectId: string | undefined | n
   try {
     const snap = await firestore().collection(COLECAO_APRENDIZADO).doc(id).get();
     const data = snap?.exists ? (snap.data() as Aprendizado) : null;
-    const texto = data && data.status === 'pronto' ? blocoPromptAprendizado(data) : '';
+    // Regras provadas em teste A/B valem mesmo antes de o Aprendizado ter amostras suficientes.
+    const texto = (data && data.status === 'pronto' ? blocoPromptAprendizado(data) : '') + await carregarBlocoRegrasLaboratorio(id);
     cacheBloco.set(id, { em: Date.now(), texto });
     return texto;
   } catch {
