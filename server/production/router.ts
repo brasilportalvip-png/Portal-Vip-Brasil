@@ -4,7 +4,7 @@ import { config } from '../config/index.js';
 import { AuthenticatedRequest, CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION, ensureUserProfile, hasAcceptedLatestTerms, requireAdmin, requireAuth } from './auth.js';
 import { generateArticle, generateCarousel, generateCopy, generateImagePrompt, generateMarketingImage, generatePlatformArticle, generatePost, generateStrategy, generateVideoDirection, generateVideoScript, startVideoGenerationJob, checkAndCompleteVideoJob, manualRetryVideoJob, processPendingVideoJobs, listUserVideoJobs, textAiClient } from './ai.js';
 import { analyzeSeo, pingAllSearchEngines, getSearchEnginePingStatus } from './seo.js';
-import { createOAuthUrl, disconnectSocial, ensureValidSocialAccessToken, getFacebookPageSelectionCandidates, getProviderAutoPublishReason, getSocialReadiness, getTikTokUploadStatus, handleOAuthCallback, initTikTokDraftUpload, initYouTubeResumableUpload, isManualPublishChannel, isRemovedSocialProvider, isTextAutoPublishSupported, listConnections, MAX_TIKTOK_SANDBOX_VIDEO_SIZE, normalizeProvider, publishInstagramMedia, sanitizeOAuthPublicError, selectFacebookPage, TEXT_AUTO_PUBLISH_PROVIDERS, uploadTikTokDraftVideo, type SocialProvider } from './social.js';
+import { createOAuthUrl, decisaoDesconectar, disconnectSocial, ensureValidSocialAccessToken, getFacebookPageSelectionCandidates, getProviderAutoPublishReason, getSocialReadiness, getTikTokUploadStatus, handleOAuthCallback, initTikTokDraftUpload, initYouTubeResumableUpload, isManualPublishChannel, isRemovedSocialProvider, isTextAutoPublishSupported, listConnections, MAX_TIKTOK_SANDBOX_VIDEO_SIZE, normalizeProvider, publishInstagramMedia, sanitizeOAuthPublicError, selectFacebookPage, TEXT_AUTO_PUBLISH_PROVIDERS, uploadTikTokDraftVideo, type SocialProvider } from './social.js';
 import { assertUniversalConnectionReady, checkUniversalConnectionReady, isUniversalAutoPublishSupported, validateScheduledContentForProvider } from './socialMediaPublisher.js';
 import { getSchedulerDiagnostics, getSchedulerHealth, getSchedulerPublicRuntime, processSchedulerTick, triggerUserAutopilot } from './scheduler.js';
 import { DEFAULT_AUTOPILOT_TARGET_PLATFORMS, getAutopilotProjectsOverview, triggerAllActiveAutopilotMultimediaR8, clearAutopilotErrors, isLegacyUnsplashImage, getMasterAutomationControl, updateMasterAutomationControl, calculateAutopilotCostSummary } from './autopilotMultimediaR8.js';
@@ -65,6 +65,7 @@ import { sanitizeSecretText } from './aiErrorDiagnostic.js';
 import { inventoryAllArticlesFailClosed, recoverArticleBatch } from './articleRecoveryEngine.js';
 import { coletarEAprender, painelAprendizado } from './socialLearning.js';
 import { atualizarRadar, painelRadar } from './radarTendencias.js';
+import { diagnosticarConexoes } from './diagnosticoConexoes.js';
 import { getGoogleSearchConsoleStatus, listSearchConsoleSitemaps, submitSearchConsoleSitemap, querySearchAnalytics } from './googleSearchConsole.js';
 
 const router = Router();
@@ -1557,11 +1558,22 @@ router.delete('/social/connections/:connectionId', requireAuth, asyncRoute(async
   const ref = firestore().collection(COLLECTIONS.socialConnections).doc(req.params.connectionId);
   const snap = await ref.get();
   const connection = snap.data() as any;
-  if (!snap.exists || connection?.userId !== req.user!.id || connection?.companyId !== companyId) {
+  // A conexão só pode ser apagada pelo próprio dono. Ela pode ser deste projeto ou "herdada" de outro
+  // projeto do mesmo dono (o Portal compartilha a conta oficial entre os projetos): antes, a herdada
+  // dava "Conexão não encontrada para este projeto" e não havia como desconectar para reconectar.
+  const decisao = decisaoDesconectar(snap.exists ? connection : null, req.user!.id, companyId);
+  if (!decisao.permitido) {
     return res.status(404).json({ error: 'Conexão não encontrada para este projeto.' });
   }
+  const compartilhada = decisao.compartilhada;
   await ref.delete();
-  res.json({ success: true, message: 'Conta desconectada deste projeto.' });
+  res.json({
+    success: true,
+    shared: compartilhada,
+    message: compartilhada
+      ? 'Conta desconectada. Ela era compartilhada entre os projetos: conecte de novo para todos voltarem a usar.'
+      : 'Conta desconectada deste projeto.'
+  });
 }));
 
 // TikTok Content Posting API (Draft Video / Inbox Upload)
@@ -1782,6 +1794,11 @@ router.get('/admin/aprendizado', requireAdmin, asyncRoute(async (_req: Authentic
 router.post('/admin/aprendizado/coletar', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
   const resumo = await coletarEAprender({ budgetMs: 80_000, force: true });
   res.json({ resumo, ...(await painelAprendizado()) });
+}));
+
+// Diagnóstico das conexões (Facebook, Search Console, YouTube) perguntando às próprias plataformas.
+router.get('/admin/diagnostico-conexoes', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
+  res.json(await diagnosticarConexoes());
 }));
 
 // Radar de tendências (painel do admin).
