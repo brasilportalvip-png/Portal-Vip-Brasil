@@ -113,7 +113,10 @@ assert.ok(Array.isArray(article.faq), 'Contrato público do Blog não retornou f
 assert.ok(article.coverImageAlt, 'Contrato público do Blog não retornou coverImageAlt.');
 assert.ok(article.relatedProjectSlug, 'Contrato público do Blog não retornou relatedProjectSlug.');
 assert.equal(article.schemaJsonLd?.['@type'], 'Article', 'Contrato público do Blog não retornou Schema Article.');
-assert.ok(Array.isArray(article.socialRepurpose?.twitter?.thread), 'Contrato público do Blog não retornou pacote social do X.');
+// O X (Twitter) foi retirado em 17/11/2026 e substituído pelo Kwai (ver test/finalCommittee.test.ts):
+// a conferência de produção passa a exigir o pacote do Kwai e a ausência do X.
+assert.ok(Array.isArray(article.socialRepurpose?.kwai?.videoScript), 'Contrato público do Blog não retornou pacote social do Kwai.');
+assert.equal(article.socialRepurpose?.twitter, undefined, 'Contrato público do Blog ainda expõe o X, que foi retirado.');
 
 const articlePath = `/blog/${encodeURIComponent(article.slug)}`;
 const articlePage = await request(articlePath);
