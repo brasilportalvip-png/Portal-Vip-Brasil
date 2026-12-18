@@ -443,7 +443,8 @@ export const COLLECTIONS = {
   socialLearning: 'socialLearning',
   trendRadar: 'trendRadar',
   labExperiments: 'labExperiments',
-  algorithmIntel: 'algorithmIntel'
+  algorithmIntel: 'algorithmIntel',
+  trackedLinks: 'trackedLinks'
 } as const;
 
 export type DatabaseHealth = {

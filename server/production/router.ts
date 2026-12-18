@@ -68,6 +68,7 @@ import { atualizarRadar, painelRadar } from './radarTendencias.js';
 import { diagnosticarConexoes } from './diagnosticoConexoes.js';
 import { painelLaboratorio } from './laboratorio.js';
 import { investigar, painelInvestigador } from './investigador.js';
+import { painelMonetizacao } from './linksRastreados.js';
 import { getGoogleSearchConsoleStatus, listSearchConsoleSitemaps, submitSearchConsoleSitemap, querySearchAnalytics } from './googleSearchConsole.js';
 
 const router = Router();
@@ -1808,6 +1809,11 @@ router.post('/admin/aprendizado/coletar', requireAdmin, asyncRoute(async (_req: 
 // Diagnóstico das conexões (Facebook, Search Console, YouTube) perguntando às próprias plataformas.
 router.get('/admin/diagnostico-conexoes', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
   res.json(await diagnosticarConexoes());
+}));
+
+// Monetização: cliques nos links rastreados dos posts (painel do admin).
+router.get('/admin/monetizacao', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
+  res.json(await painelMonetizacao());
 }));
 
 // Investigador de algoritmos (painel do admin).

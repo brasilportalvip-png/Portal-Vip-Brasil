@@ -9,6 +9,7 @@ import productionRouter, { buildRobotsTxt, buildSitemapTxt, buildSitemapXml } fr
 import { renderPrivateAppPage, renderPublicPage } from './production/publicPages.js';
 import { consumeRateLimit } from './production/store.js';
 import { triggerOpportunisticRetryCheck } from './production/videoRetryDaemon.js';
+import { registrarClique } from './production/linksRastreados.js';
 
 assertProductionConfig();
 
@@ -251,6 +252,20 @@ export function createApp() {
     }
   });
   app.get('/robots.txt', (_req, res) => res.type('text/plain').send(buildRobotsTxt()));
+
+  // Links rastreados dos posts (monetização): conta o clique e redireciona na hora para o destino.
+  app.get(/^\/ir\/([A-Za-z0-9]{6,24})\/?$/, async (req, res, next) => {
+    try {
+      const destino = await registrarClique(String((req.params as any)[0] || ''), req.get('user-agent'));
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
+      if (!destino) return res.status(404).type('text/plain').send('Link não encontrado.');
+      return res.redirect(302, destino);
+    } catch (error) {
+      next(error);
+    }
+  });
 
   // Rotas públicas legadas foram descontinuadas. APIs internas continuam protegidas separadamente.
   app.get(/^\/alma(?:\/.*)?$/, (_req, res) => {
