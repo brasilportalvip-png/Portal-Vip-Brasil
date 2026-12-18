@@ -33,7 +33,7 @@ export function setLearningFetchForTesting(fn: FetchLike | null): void {
   fetchImpl = fn || ((input, init) => fetch(input, init));
 }
 
-export interface ResultadoLeitura { ok: boolean; metricas?: Metricas; erro?: string; reconectar?: boolean }
+export interface ResultadoLeitura { ok: boolean; metricas?: Metricas; erro?: string; reconectar?: boolean; semPermissao?: boolean }
 
 async function getJson(url: string, headers: Record<string, string> = {}): Promise<{ status: number; json: any }> {
   const controller = new AbortController();
@@ -68,11 +68,17 @@ export async function lerMetricasDaRede(rede: RedeMedida, externalId: string, to
         const code = r.json?.error?.code;
         if (r.status === 401 || code === 190 || code === 803) break;
       }
-      return { ok: false, erro: sanitizeSecretText(r.json?.error?.message || `HTTP ${r.status}`).slice(0, 200), reconectar: r.status === 401 || r.json?.error?.code === 190 };
+      return {
+        ok: false,
+        erro: sanitizeSecretText(r.json?.error?.message || `HTTP ${r.status}`).slice(0, 200),
+        reconectar: r.status === 401 || r.json?.error?.code === 190,
+        // (#10) / (#200): falta permissão no app da Meta. Vale para todos os posts: não adianta insistir.
+        semPermissao: r.json?.error?.code === 10 || r.json?.error?.code === 200
+      };
     }
     if (rede === 'instagram') {
       const r = await getJson(graph(`${id}?fields=like_count,comments_count&access_token=${encodeURIComponent(token)}`));
-      if (r.status >= 400) return { ok: false, erro: sanitizeSecretText(r.json?.error?.message || `HTTP ${r.status}`).slice(0, 200), reconectar: r.status === 401 || r.json?.error?.code === 190 };
+      if (r.status >= 400) return { ok: false, erro: sanitizeSecretText(r.json?.error?.message || `HTTP ${r.status}`).slice(0, 200), reconectar: r.status === 401 || r.json?.error?.code === 190, semPermissao: r.json?.error?.code === 10 || r.json?.error?.code === 200 };
       return { ok: true, metricas: lerMetricasInstagram(r.json) };
     }
     const r = await getJson(`https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${id}`, { Authorization: `Bearer ${token}` });
@@ -165,6 +171,9 @@ export async function coletarEAprender(options: { budgetMs: number; nowMs?: numb
   let chamadas = 0;
   let lidos = 0;
   let falhas = 0;
+  // Rede que respondeu "falta permissão" para de ser consultada nesta rodada: as outras redes
+  // (Instagram, YouTube) ficam com as chamadas, em vez de 40 tentativas iguais no Facebook.
+  const semPermissao = new Set<RedeMedida>();
 
   const tokenPara = async (post: any, rede: RedeMedida) => {
     const chave = `${post.userId}|${post.companyId}|${rede}`;
@@ -193,6 +202,7 @@ export async function coletarEAprender(options: { budgetMs: number; nowMs?: numb
     for (const r of resultados) {
       if (Date.now() >= deadline || chamadas >= MAX_CHAMADAS_POR_COLETA) break;
       const rede = r.provider as RedeMedida;
+      if (semPermissao.has(rede)) continue;
       const tk = await tokenPara(post, rede);
       if ('erro' in tk) {
         erros[rede] = tk.erro;
@@ -209,6 +219,12 @@ export async function coletarEAprender(options: { budgetMs: number; nowMs?: numb
         falhas += 1;
         erros[rede] = lido.erro || 'Falha ao ler.';
         anotarFalha(rede, erros[rede]);
+        if (lido.semPermissao) {
+          semPermissao.add(rede);
+          avisos.add(rede === 'facebook'
+            ? 'Facebook: a Meta exige a permissão pages_read_user_content para ler as curtidas dos posts. Veja o passo a passo para liberar (uma vez só).'
+            : `${rede}: falta uma permissão no app da Meta para ler os resultados.`);
+        }
         if (lido.reconectar) avisos.add(rede === 'youtube'
           ? 'Reconecte o YouTube uma vez no Portal (Redes Sociais) para liberar a leitura de visualizações.'
           : `Reconecte o ${rede} no Portal (Redes Sociais) para a IA ler os resultados.`);

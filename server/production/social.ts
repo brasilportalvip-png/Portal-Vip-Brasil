@@ -183,7 +183,11 @@ export async function createOAuthUrl(data: { provider: SocialProvider; userId: s
         redirect_uri: redirectUri,
         state,
         response_type: 'code',
-        scope: 'public_profile,pages_show_list,pages_read_engagement,pages_manage_posts,business_management'
+        // Leitura de curtidas/compartilhamentos dos posts (Aprendizado da IA) exige pages_read_user_content.
+        // Só entra quando a permissão já foi adicionada ao app na Meta (META_FACEBOOK_READ_USER_CONTENT=1);
+        // pedir antes disso faria a Meta recusar o login com "Invalid Scopes".
+        scope: 'public_profile,pages_show_list,pages_read_engagement,pages_manage_posts,business_management' +
+          (process.env.META_FACEBOOK_READ_USER_CONTENT === '1' ? ',pages_read_user_content' : '')
       }).toString();
       break;
     case 'instagram':
