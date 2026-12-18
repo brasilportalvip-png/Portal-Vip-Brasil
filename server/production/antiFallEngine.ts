@@ -5,6 +5,7 @@ import { type PortalProjectItem, listAllPortalProjectsFromDb, seedPortalProjects
 import { findSocialConnection, isTextAutoPublishSupported, type SocialProvider } from './social.js';
 import { COLLECTIONS, createNotification, firestore, nowIso, stableId } from './store.js';
 import { isGlobalAutomationEnabled, isProjectAutomationEnabled } from './automationGate.js';
+import { carregarBlocoAprendizado } from './socialLearning.js';
 
 export interface AntiFallModelAttempt {
   model: string;
@@ -331,9 +332,11 @@ Requisitos Estratégicos:
 5. Prompt visual coerente com o projeto.
 
 Responda em JSON com: "headline", "body", "cta", "hashtags", "keywords", "visualPrompt", "targetPlatform".`;
+      // A IA aplica sozinha o que aprendeu com os resultados reais deste projeto.
+      const aprendido = await carregarBlocoAprendizado(project.id);
 
       const generated = await executeAiWith2SecAntiFall({
-        prompt,
+        prompt: prompt + aprendido,
         systemInstruction: 'Você é o Diretor de Marketing do Portal Vip Brasil. Nunca misture identidade, links, aplicativos ou características entre projetos.',
         jsonOutput: true,
         maxTokens: 2500,

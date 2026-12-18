@@ -8,6 +8,7 @@ import { COLLECTIONS, createNotification, firestore, newId, nowIso, queryData } 
 import { projectVideoNiche, serverDetectNicheForVideo, SERVER_NICHE_VIDEO_TEMPLATES } from './videoCatalog.js';
 import { diagnoseAiError, calculateNextAttemptAt, sanitizeSecretText } from './aiErrorDiagnostic.js';
 import { normalizeProvider } from './social.js';
+import { carregarBlocoAprendizado } from './socialLearning.js';
 import { checkUniversalConnectionReady } from './socialMediaPublisher.js';
 import { computePerceptualHash, checkImageUniqueness, recordImageFingerprint } from './imageGuard.js';
 import { assertAutomationAllowed } from './automationGate.js';
@@ -550,11 +551,13 @@ export async function generatePost(data: { userId: string; company?: any; topic:
 Objetivo: ${data.goal || 'engajamento e vendas'}.
 Tom: ${data.tone || 'persuasivo e profissional'}.
 Responda SOMENTE JSON: {"headline":"","body":"","cta":"","hashtags":[""],"visualPrompt":"","keywords":[""]}.`;
+  // Lições aprendidas com os resultados reais do projeto (vazio enquanto não há evidência).
+  const aprendido = await carregarBlocoAprendizado(data.company?.id);
   return executeAi<any>({
     userId: data.userId,
     company: data.company,
     operation: 'full_post',
-    prompt,
+    prompt: prompt + aprendido,
     jsonOutput: true,
     parse: parseAiJson
   });
@@ -565,11 +568,13 @@ export async function generateAutopilotPost(data: { userId: string; company?: an
 Objetivo: ${data.goal || 'engajamento e vendas'}.
 Tom: ${data.tone || 'persuasivo e profissional'}.
 Responda SOMENTE JSON: {"headline":"","body":"","cta":"","hashtags":[""],"visualPrompt":"","keywords":[""]}.`;
+  // Lições aprendidas com os resultados reais do projeto (vazio enquanto não há evidência).
+  const aprendido = await carregarBlocoAprendizado(data.company?.id);
   return executeAi<any>({
     userId: data.userId,
     company: data.company,
     operation: 'autopilot_cycle',
-    prompt,
+    prompt: prompt + aprendido,
     jsonOutput: true,
     parse: parseAiJson
   });

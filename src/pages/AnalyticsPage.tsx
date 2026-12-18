@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, BarChart3, Calendar, CheckCircle2, Megaphone, Share2 } from 'lucide-react';
 import type { Campaign, Company, ScheduledPost } from '../types';
+import { AprendizadoIA } from '../components/AprendizadoIA';
 
-interface Props { selectedCompany: Company|null; campaigns: Campaign[]; scheduledPosts: ScheduledPost[]; onNavigate:(tab:string)=>void; }
+interface Props { selectedCompany: Company|null; campaigns: Campaign[]; scheduledPosts: ScheduledPost[]; onNavigate:(tab:string)=>void; isAdmin?: boolean; companies?: Company[]; }
 
-export const AnalyticsPage: React.FC<Props> = ({ selectedCompany, campaigns, scheduledPosts, onNavigate }) => {
+export const AnalyticsPage: React.FC<Props> = ({ selectedCompany, campaigns, scheduledPosts, onNavigate, isAdmin = false, companies = [] as Company[] }) => {
   const posts = useMemo(() => scheduledPosts.filter((p) => !selectedCompany || p.companyId === selectedCompany.id), [scheduledPosts, selectedCompany]);
   const camps = useMemo(() => campaigns.filter((c) => !selectedCompany || c.companyId === selectedCompany.id), [campaigns, selectedCompany]);
   const published = posts.filter((p) => p.status === 'published').length;
@@ -34,6 +35,7 @@ export const AnalyticsPage: React.FC<Props> = ({ selectedCompany, campaigns, sch
       <section className="froc-panel"><div className="mb-4 flex items-center justify-between"><h3 className="froc-section-title">Publicações por canal</h3><span className="text-[10px] text-slate-500">{posts.length} agendamentos</span></div>{platformCounts.length ? <div className="space-y-4">{platformCounts.map(([name,count]) => <div key={name}><div className="mb-1 flex justify-between text-xs"><span className="font-semibold text-slate-200">{name}</span><span className="text-cyan-300">{count}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-800"><div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-cyan-400" style={{width:`${Math.max(4,(count/max)*100)}%`}}/></div></div>)}</div> : <div className="py-10 text-center text-xs text-slate-500">Ainda sem dados de publicação para este projeto.</div>}</section>
       <section className="froc-panel"><h3 className="froc-section-title mb-4">Confiabilidade da publicação</h3><div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-5"><div className="text-[10px] font-bold uppercase text-slate-500">Taxa de sucesso</div><div className={completed?'mt-1 text-4xl font-black text-emerald-300':'mt-1 text-2xl font-black text-slate-400'}>{successRateText}</div><div className="mt-1 text-[10px] text-slate-500">{completed?'Calculada somente sobre tentativas concluídas.':'Nenhuma publicação finalizada ainda.'}</div></div>{failed>0 && <button onClick={() => onNavigate('calendario')} className="mt-4 w-full rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-300">Revisar {failed} publicação(ões)</button>}</section>
     </div>
+    {isAdmin && <AprendizadoIA projectNames={Object.fromEntries(companies.map((c) => [c.id, c.name]))}/>}
     <section className="froc-panel"><div className="mb-4 flex items-center justify-between"><h3 className="froc-section-title">Métricas registradas nas campanhas</h3><span className="text-[10px] text-slate-500">Sem estimativas</span></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[['Alcance',totals.reach],['Cliques',totals.clicks],['Leads',totals.leads],['Conversões',totals.conversions]].map(([label,value]) => <div key={String(label)} className="rounded-2xl border border-slate-800 bg-slate-950/50 p-4"><div className="text-[10px] font-bold uppercase text-slate-500">{label}</div><div className="mt-1 text-2xl font-black text-white">{Number(value).toLocaleString('pt-BR')}</div></div>)}</div><p className="mt-4 flex items-start gap-2 text-[10px] leading-5 text-slate-500"><Share2 size={13} className="mt-1 shrink-0"/>Quando a API da rede não fornecer uma métrica, o valor permanece zero; o Portal não fabrica resultados.</p></section>
   </div>;
 };
