@@ -63,6 +63,7 @@ import { runInBackground, wantsQuickAck } from './backgroundRun.js';
 import { redoTodayMissingPublications } from './redoToday.js';
 import { sanitizeSecretText } from './aiErrorDiagnostic.js';
 import { inventoryAllArticlesFailClosed, recoverArticleBatch } from './articleRecoveryEngine.js';
+import { coletarEAprender, painelAprendizado } from './socialLearning.js';
 import { getGoogleSearchConsoleStatus, listSearchConsoleSitemaps, submitSearchConsoleSitemap, querySearchAnalytics } from './googleSearchConsole.js';
 
 const router = Router();
@@ -714,13 +715,21 @@ async function runSocialPublicationsCycle(): Promise<{ httpStatus: number; body:
   } catch (error) {
     dailyBlog = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
   }
+  // Aprendizado: lê curtidas/comentários/visualizações dos posts publicados (a cada 3 h, sem IA, custo zero)
+  // e atualiza as lições que os geradores de post aplicam sozinhos.
+  let aprendizado: any = null;
+  try {
+    aprendizado = await coletarEAprender({ budgetMs: Math.min(60_000, remaining()) });
+  } catch (error) {
+    aprendizado = { ran: false, error: sanitizeSecretText(error).slice(0, 300) };
+  }
   if (result.status === 'skipped_concurrent') {
-    return { httpStatus: 409, body: { success: false, status: result.status, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog } };
+    return { httpStatus: 409, body: { success: false, status: result.status, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado } };
   }
   if (result.status === 'error') {
-    return { httpStatus: 500, body: { success: false, status: result.status, error: result.error, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog } };
+    return { httpStatus: 500, body: { success: false, status: result.status, error: result.error, telemetry: result.telemetry, durationMs: result.durationMs, autopilotHourly, dailyMarketing, dailyBlog, aprendizado } };
   }
-  return { httpStatus: 200, body: { ...result, autopilotHourly, dailyMarketing, dailyBlog } };
+  return { httpStatus: 200, body: { ...result, autopilotHourly, dailyMarketing, dailyBlog, aprendizado } };
 }
 
 router.post('/cron/social-publications', asyncRoute(async (req, res) => {
@@ -1757,6 +1766,16 @@ router.get('/vitrine/:slug', asyncRoute(async (req, res) => {
 }));
 
 // Admin
+// Aprendizado da IA com os resultados reais das redes (painel do admin).
+router.get('/admin/aprendizado', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
+  res.json(await painelAprendizado());
+}));
+
+router.post('/admin/aprendizado/coletar', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
+  const resumo = await coletarEAprender({ budgetMs: 80_000, force: true });
+  res.json({ resumo, ...(await painelAprendizado()) });
+}));
+
 router.get('/admin/overview', requireAdmin, asyncRoute(async (req: AuthenticatedRequest, res) => {
   const db = firestore();
   const projects = await listAllPortalProjectsFromDb();

@@ -170,7 +170,7 @@ export async function createOAuthUrl(data: { provider: SocialProvider; userId: s
       break;
     case 'youtube':
       url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-      url.search = new URLSearchParams({ response_type: 'code', client_id: credentials.clientId, redirect_uri: redirectUri, state, scope: 'openid email profile https://www.googleapis.com/auth/youtube.upload', access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true' }).toString();
+      url.search = new URLSearchParams({ response_type: 'code', client_id: credentials.clientId, redirect_uri: redirectUri, state, scope: 'openid email profile https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly', access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true' }).toString();
       break;
     case 'tiktok':
       url = new URL('https://www.tiktok.com/v2/auth/authorize/');

@@ -439,7 +439,8 @@ export const COLLECTIONS = {
   autopilotJobs: 'autopilotJobs',
   rateLimits: 'rateLimits',
   usedImageHashes: 'usedImageHashes',
-  articleVersions: 'articleVersions'
+  articleVersions: 'articleVersions',
+  socialLearning: 'socialLearning'
 } as const;
 
 export type DatabaseHealth = {

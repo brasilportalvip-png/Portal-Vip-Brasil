@@ -542,6 +542,8 @@ export function App() {
             campaigns={campaigns}
             scheduledPosts={scheduledPosts}
             onNavigate={navigate}
+            isAdmin={isAdmin}
+            companies={companies}
           />
         );
       case 'perfil':
