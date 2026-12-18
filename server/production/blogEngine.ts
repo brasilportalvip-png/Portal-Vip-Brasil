@@ -8,6 +8,7 @@ import { isGlobalAutomationEnabled, isProjectAutomationEnabled } from './automat
 import { verifyArticleQualityGate, NICHE_PROHIBITED_TERMS } from './articleAuditor.js';
 import { generateArticleCoverPhoto, COVER_PHOTO_VERSION } from './coverPhotoEngine.js';
 import { findSocialConnection } from './social.js';
+import { assuntoDoProjeto, assuntoDoTexto, donoDoAssunto, semelhanca, LIMITE_REPETIDO, temaRepetido } from './blogQualidade.js';
 
 function safeString(value: any, max = 5000): string {
   return String(value ?? '').trim().slice(0, max);
@@ -2133,7 +2134,8 @@ async function resolveBlogAutomationUserId(explicitUserId?: string): Promise<str
 function buildDynamicTopicR81(
   project: PortalProjectItem,
   pastTitles: string[],
-  cycleDate: string
+  cycleDate: string,
+  rejeitar: (texto: string) => boolean = () => false
 ): {
   topic: string;
   primaryKeyword: string;
@@ -2163,7 +2165,8 @@ function buildDynamicTopicR81(
     const keyword = safeKeywords[position % safeKeywords.length];
     const template = templates[Math.floor(position / safeKeywords.length) % templates.length];
     const topic = template.build(keyword);
-    if (!normalizedPast.has(topic.toLowerCase())) {
+    const parecido = pastTitles.some((title) => semelhanca(topic, title) >= LIMITE_REPETIDO);
+    if (!normalizedPast.has(topic.toLowerCase()) && !parecido && !rejeitar(keyword)) {
       return {
         topic,
         primaryKeyword: keyword.toLowerCase(),
@@ -2247,15 +2250,25 @@ export async function generateArticleForProject(
 
   // 2. Seleciona pauta inédita; quando o pool acaba, cria um novo ângulo long-tail em vez de repetir o primeiro tema.
   const pool = PROJECT_TOPIC_POOLS[project.id] || [];
+  // Pauta que é assunto de OUTRO projeto (ex.: o Portal escrevendo sobre app católico) fica para o dono do assunto.
+  const todosProjetos = await listAllPortalProjectsFromDb().catch(() => [] as PortalProjectItem[]);
+  const assuntoProprio = assuntoDoProjeto(project as any);
+  const deOutroProjeto = (texto: string): boolean => {
+    const assunto = assuntoDoTexto(texto);
+    if (!assunto || assunto === assuntoProprio) return false;
+    const dono = donoDoAssunto(assunto, todosProjetos as any);
+    return Boolean(dono && dono.id !== project.id);
+  };
   const cycleDate = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(new Date());
-  const poolTopicItem = pool.find((item) => !pastTitles.some((t) => t.toLowerCase() === item.topic.toLowerCase()));
+  // Pauta inédita de verdade: título quase igual ou mesma palavra-chave principal conta como repetida.
+  const poolTopicItem = pool.find((item) => !temaRepetido({ topic: item.topic, primaryKeyword: item.primaryKeyword }, pastArticles) && !deOutroProjeto(item.topic + ' ' + (item.primaryKeyword || '')));
   // Quando as pautas cadastradas acabam, a IA escolhe o melhor ângulo de busca real a partir de uma
   // semente (palavra-chave + intenção). O título montado por template NUNCA é publicado literalmente:
   // era ele que gerava títulos como "Como X se conecta a X em X: guia prático 2026-10-30".
   let chosenTopicItem = poolTopicItem;
-  if (!chosenTopicItem) chosenTopicItem = buildDynamicTopicR81(project, pastTitles, cycleDate);
+  if (!chosenTopicItem) chosenTopicItem = buildDynamicTopicR81(project, pastTitles, cycleDate, deOutroProjeto);
   const aiChoosesTopic = !options?.customTopic && !poolTopicItem;
 
   const topic = options?.customTopic || chosenTopicItem.topic;
@@ -2522,9 +2535,16 @@ RESPONDA APENAS COM JSON VÁLIDO, exatamente nesta estrutura:
       .where('relatedProjectId', '==', project.id)
       .limit(20)
       .get();
+    // Relacionados só do mesmo assunto (ex.: artigo católico não indica artigo de tarot).
+    const assuntoDoArtigo = assuntoDoTexto(String(parsed.title || topic) + ' ' + primaryKeyword);
     const related = relatedSnap.docs
       .map((doc) => ({ id: doc.id, ...(doc.data() as any) }))
       .filter((item: any) => item.status === 'published' && item.slug && item.slug !== finalSlug)
+      .filter((item: any) => {
+        if (!assuntoDoArtigo) return true;
+        const a = assuntoDoTexto(String(item.title || ''));
+        return a === null || a === assuntoDoArtigo;
+      })
       .sort((a: any, b: any) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || '')))
       .slice(0, 3);
     for (const item of related) {

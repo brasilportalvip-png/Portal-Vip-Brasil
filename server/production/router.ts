@@ -69,6 +69,7 @@ import { diagnosticarConexoes } from './diagnosticoConexoes.js';
 import { painelLaboratorio } from './laboratorio.js';
 import { investigar, painelInvestigador } from './investigador.js';
 import { painelMonetizacao } from './linksRastreados.js';
+import { corrigirArtigoParaExibicao } from './blogQualidade.js';
 import { getGoogleSearchConsoleStatus, listSearchConsoleSitemaps, submitSearchConsoleSitemap, querySearchAnalytics } from './googleSearchConsole.js';
 
 const router = Router();
@@ -2584,7 +2585,9 @@ router.get('/portal/blog/articles', asyncRoute(async (req: Request, res: Respons
   // Um artigo com dado inesperado é pulado (e registrado), nunca derruba a lista inteira
   const articles = result.articles.flatMap((article) => {
     try {
-      return [serializeBlogArticleForPublic(article, projectMap.get(article.relatedProjectId))];
+      // Projeto certo para o assunto e relacionados do mesmo assunto (correção só na exibição).
+      const corrigido = corrigirArtigoParaExibicao(article, projectList as any);
+      return [serializeBlogArticleForPublic(corrigido, projectMap.get(corrigido.relatedProjectId))];
     } catch (err) {
       console.warn('[Blog] Falha ao serializar artigo público:', article?.id, err);
       return [];
@@ -2628,10 +2631,12 @@ router.get('/portal/blog/articles/:slug/cover', asyncRoute(async (req: Request, 
 router.get('/portal/blog/articles/:slug', asyncRoute(async (req: Request, res: Response) => {
   const article = await getBlogArticleBySlug(req.params.slug);
   if (!article) return res.status(404).json({ error: 'Artigo não encontrado no Blog do Portal Vip Brasil.' });
-  const project = await getPortalProjectFromDb(article.relatedProjectId);
+  const projetosBlog = await listAllPortalProjectsFromDb().catch(() => [] as any[]);
+  const corrigido = corrigirArtigoParaExibicao(article, projetosBlog as any);
+  const project = projetosBlog.find((p: any) => p.id === corrigido.relatedProjectId) || await getPortalProjectFromDb(corrigido.relatedProjectId);
 
   res.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=900');
-  res.json({ article: serializeBlogArticleForPublic(article, project) });
+  res.json({ article: serializeBlogArticleForPublic(corrigido, project) });
 }));
 
 router.get('/portal/blog/settings', requireAuth, requireAdmin, asyncRoute(async (_req: Request, res: Response) => {

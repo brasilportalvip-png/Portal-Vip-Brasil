@@ -2,6 +2,7 @@ import { config } from '../config/index.js';
 import { PORTAL_VIP_OFFICIAL_ASSETS, getPortalProjectFromDb, listAllPortalProjectsFromDb } from './almaPortfolio.js';
 import { INITIAL_SEEDED_ARTICLES, listBlogArticles, isInvalidOrLogoImage, isTemplateLikeArticle, publicCoverUrl, resolveThematicCoverForProject } from './blogEngine.js';
 import { COLLECTIONS, firestore } from './store.js';
+import { corrigirArtigoParaExibicao, cortarEmPalavra } from './blogQualidade.js';
 
 function esc(value: any): string {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
@@ -14,7 +15,8 @@ function absolute(value?: string): string {
   try { return new URL(value, config.appUrl).toString(); } catch { return PORTAL_VIP_OFFICIAL_ASSETS.bannerUrl; }
 }
 function description(value: any, fallback: string): string {
-  return String(value || fallback).replace(/\s+/g, ' ').trim().slice(0, 180);
+  // Corta em palavra inteira (antes saía "…com espectrograma em tem" no Google).
+  return cortarEmPalavra(String(value || fallback), 160);
 }
 function seoParagraphs(value: any): string {
   const text = String(value || '').trim();
@@ -306,7 +308,10 @@ async function metaFor(pathname: string): Promise<PublicMeta> {
       const seeded = !doc ? INITIAL_SEEDED_ARTICLES.find((item) => item.slug === slug) : undefined;
       if (!doc && !seeded) return { ...fallback, status: 404, title: 'Artigo não encontrado — Portal Vip Brasil', description: 'Este artigo não está disponível no blog do Portal Vip Brasil.' };
 
-      const post = doc ? ({ id: doc.id, ...doc.data() } as any) : seeded as any;
+      const bruto = doc ? ({ id: doc.id, ...doc.data() } as any) : seeded as any;
+      // Links e relacionados do projeto certo para o assunto do artigo (correção só na exibição).
+      const projetosBlog = await listAllPortalProjectsFromDb().catch(() => [] as any[]);
+      const post = corrigirArtigoParaExibicao(bruto, projetosBlog as any) as any;
       const canonical = `${base}/blog/${encodeURIComponent(post.slug)}`;
       const authorName = typeof post.author === 'object' ? post.author?.name : post.author;
       const image = publicCoverUrl({ ...post, coverImage: post.coverImage || post.featuredImageUrl || '' });
