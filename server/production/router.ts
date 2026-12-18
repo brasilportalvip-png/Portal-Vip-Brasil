@@ -66,6 +66,7 @@ import { inventoryAllArticlesFailClosed, recoverArticleBatch } from './articleRe
 import { coletarEAprender, painelAprendizado } from './socialLearning.js';
 import { atualizarRadar, painelRadar } from './radarTendencias.js';
 import { diagnosticarConexoes } from './diagnosticoConexoes.js';
+import { painelLaboratorio } from './laboratorio.js';
 import { getGoogleSearchConsoleStatus, listSearchConsoleSitemaps, submitSearchConsoleSitemap, querySearchAnalytics } from './googleSearchConsole.js';
 
 const router = Router();
@@ -1799,6 +1800,11 @@ router.post('/admin/aprendizado/coletar', requireAdmin, asyncRoute(async (_req: 
 // Diagnóstico das conexões (Facebook, Search Console, YouTube) perguntando às próprias plataformas.
 router.get('/admin/diagnostico-conexoes', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
   res.json(await diagnosticarConexoes());
+}));
+
+// Laboratório A/B (painel do admin).
+router.get('/admin/laboratorio', requireAdmin, asyncRoute(async (_req: AuthenticatedRequest, res) => {
+  res.json(await painelLaboratorio());
 }));
 
 // Radar de tendências (painel do admin).

@@ -1,5 +1,6 @@
 import { generateAutopilotPost, generateMarketingImage, startVideoGenerationJob } from './ai.js';
 import { temaAutopilotComRadar } from './radarTendencias.js';
+import { reservarBraco } from './laboratorio.js';
 import { getPortalProjectFromDb, listAllPortalProjectsFromDb } from './almaPortfolio.js';
 import { COLLECTIONS, createNotification, firestore, newId, nowIso } from './store.js';
 import { isManualPublishChannel, normalizeProvider, type SocialProvider } from './social.js';
@@ -418,10 +419,13 @@ export async function executeAutopilotJob(
     // 1. Gera texto estratégico do post
     // Tema do dia: a oportunidade mais forte do radar de tendências (ou o tema padrão).
     const topicoAutopilot = await temaAutopilotComRadar(company.id, `Conteúdo estratégico atual para ${company.name}`);
+    // Laboratório A/B: este post entra no teste do projeto (versão A ou B, alternando).
+    const lab = await reservarBraco(company.id);
     const generated = await generateAutopilotPost({
       userId: ap.userId,
       company,
       topic: topicoAutopilot,
+      instrucaoExtra: lab?.bloco || '',
       platform: targets.map((item) => item.label).join(', '),
       goal: ap.primaryGoal || 'Atrair clientes e gerar autoridade'
     });
@@ -528,6 +532,7 @@ export async function executeAutopilotJob(
         metadata: {
           generatedBy: 'autopilot_multimedia_r8',
           jobId: job.id,
+          laboratorio: lab?.etiqueta || null,
           imageStoragePath: image?.storagePath || null,
           imageModelUsed: image?.modelUsed || null,
           imageResolution: image?.resolution || null,

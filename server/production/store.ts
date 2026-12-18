@@ -441,7 +441,8 @@ export const COLLECTIONS = {
   usedImageHashes: 'usedImageHashes',
   articleVersions: 'articleVersions',
   socialLearning: 'socialLearning',
-  trendRadar: 'trendRadar'
+  trendRadar: 'trendRadar',
+  labExperiments: 'labExperiments'
 } as const;
 
 export type DatabaseHealth = {
