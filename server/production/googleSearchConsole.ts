@@ -67,6 +67,11 @@ export function searchConsoleServiceAccountEmail(): string {
   return searchConsoleCredentials().email || '';
 }
 
+/** Projeto do Google Cloud da conta de serviço (sai do próprio e-mail, não é segredo). */
+export function searchConsoleGoogleProject(): string {
+  return (searchConsoleServiceAccountEmail().match(/@([a-z0-9-]+)\.iam\.gserviceaccount\.com$/) || [])[1] || '';
+}
+
 export async function getGoogleSearchConsoleStatus(): Promise<GoogleSearchConsoleStatus> {
   const { email: serviceAccountEmail, key: privateKey } = searchConsoleCredentials();
   const siteUrl = defaultSearchConsoleSiteUrl();
@@ -404,7 +409,9 @@ export async function querySearchAnalytics(options: {
         totalImpressions: 0,
         averageCtr: 0,
         averagePosition: 0,
-        error: res.status === 403
+        error: res.status === 403 && /has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i.test(errText)
+          ? `A API do Search Console está desligada no Google Cloud do projeto do Firebase. Ative em https://console.cloud.google.com/apis/library/searchconsole.googleapis.com${searchConsoleGoogleProject() ? `?project=${searchConsoleGoogleProject()}` : ''} (botão "Ativar") e espere 5 minutos.`
+          : res.status === 403
           ? `Sem permissão no Search Console: adicione ${searchConsoleServiceAccountEmail() || 'a conta de serviço'} como usuário (acesso "Restrito") da propriedade ${status.siteUrl || defaultSearchConsoleSiteUrl()}.`
           : `API Google Search Console retornou HTTP ${res.status}: ${errText.slice(0, 300)}`
       };

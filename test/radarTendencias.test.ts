@@ -249,3 +249,43 @@ test('Search Console: propriedade com barra no fim e mensagem clara de permissã
     delete process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
   }
 });
+
+test('YouTube: ignora vídeos em espanhol e os canais do próprio Portal', async () => {
+  const { pareceEspanhol } = await import('../server/production/radarCore.js');
+  assert.equal(pareceEspanhol('Santo Rosario por los fieles difuntos hoy Miércoles'), true);
+  assert.equal(pareceEspanhol('Que es la BRUJERÍA SINIESTRA: Los Secretos de la Magia Oscura'), true);
+  assert.equal(pareceEspanhol('História de Maria Padilha 🔥🔥#shorts'), false);
+  assert.equal(pareceEspanhol('SÃO CIPRIANO: A HISTÓRIA QUE MUITOS CONHECEM, MAS POUCOS ENTENDEM!'), false);
+  assert.equal(pareceEspanhol('Meu marido tem ciúmes do meu Exú? Pode isso?'), false);
+  const json = { items: [
+    { id: { videoId: 'a' }, snippet: { title: 'Santo Rosario por los fieles difuntos hoy', channelId: 'X', channelTitle: 'Manual De Oraciones' } },
+    { id: { videoId: 'b' }, snippet: { title: 'Cansado de respostas automáticas? Consulte um oraculista', channelId: 'MEU_CANAL', channelTitle: 'Portal Vip Brasil' } },
+    { id: { videoId: 'c' }, snippet: { title: 'Oração do terço de hoje', channelId: 'Y', channelTitle: 'Canal' } }
+  ] };
+  const s = lerBuscaYoutube(json, 'p', 'yt1_', ['MEU_CANAL']);
+  assert.deepEqual(s.map((x) => x.texto), ['Oração do terço de hoje']);
+});
+
+test('Sem IA: frase inteira da palavra-chave vale; palavras genéricas sozinhas não ligam', () => {
+  const projetos = [
+    { id: 'exu', name: 'Exu Responde', keywords: ['exu responde', 'oraculo exu'] },
+    { id: 'padilha', name: 'Maria Padilha', keywords: ['maria padilha', 'oracao maria padilha'] }
+  ];
+  const sinais: Sinal[] = [
+    { id: 'yt1_1', fonte: 'youtube', texto: 'Tata cigano responde dúvidas', detalhe: 'v', projectId: 'exu' },
+    { id: 'yt2_1', fonte: 'youtube', texto: 'História de Maria Padilha', detalhe: 'v', projectId: 'padilha' },
+    { id: 'yt2_2', fonte: 'youtube', texto: 'Ave Maria cantada', detalhe: 'v', projectId: 'padilha' }
+  ];
+  const ops = casarPorPalavraChave(sinais, projetos);
+  assert.deepEqual(ops.map((o) => o.sinalId), ['yt2_1']);
+  assert.match(ops[0].porque, /maria padilha/);
+});
+
+test('Resposta da IA cortada no meio: aproveita os itens completos', async () => {
+  const { extrairListaIA } = await import('../server/production/radarCore.js');
+  const cortada = '```json\n{"oportunidades":[{"projectId":"a","sinalId":"gt1","tema":"T1","angulo":"A1","porque":"P","forca":4},{"projectId":"b","sinalId":"yt2_1","tema":"T2","angulo":"A2","porque":"P","forca":3},{"projectId":"c","sinalId":"yt3_1","tema":"T3","ang';
+  const lista = extrairListaIA(cortada)!;
+  assert.deepEqual(lista.map((o) => o.sinalId), ['gt1', 'yt2_1']);
+  assert.equal(extrairListaIA('{"headline":"x"}'), null);
+  assert.deepEqual(extrairListaIA('Aqui está: {"oportunidades":[]} fim'), []);
+});
