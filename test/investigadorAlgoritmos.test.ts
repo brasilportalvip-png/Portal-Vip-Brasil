@@ -38,7 +38,7 @@ test('Validação: só descobertas que citam notícia real, com texto e campos d
   const noticias = recentes(lerFeed(META, FONTES[0]), AGORA);
   const [muse, golpe] = noticias;
   const resposta = JSON.stringify({ descobertas: [
-    { noticiaId: muse.id, titulo: 'Conte sua história com os novos recursos do Muse', plataforma: 'instagram', oQueMudou: 'Novas ferramentas para criar Reels e Stories.', impacto: 'Mais formatos nativos.', recomendacao: 'No Instagram, priorize Reels.', confianca: 'confirmado_oficial', relevancia: 4 },
+    { noticiaId: muse.id, titulo: 'Conte sua história com os novos recursos do Muse', plataforma: 'instagram', oQueMudou: 'Novas ferramentas para criar Reels e Stories.', impacto: 'Mais formatos nativos.', recomendacao: 'No Instagram, priorize Reels.', tipo: 'post', confianca: 'confirmado_oficial', relevancia: 4 },
     { noticiaId: 'inventada', plataforma: 'instagram', oQueMudou: 'Algoritmo secreto', recomendacao: 'x', relevancia: 5 },
     { noticiaId: golpe.id, plataforma: 'marte', oQueMudou: 'Segurança', recomendacao: '', confianca: 'qualquer', relevancia: 9 },
     { noticiaId: muse.id, plataforma: 'instagram', oQueMudou: 'duplicada' }
@@ -49,6 +49,8 @@ test('Validação: só descobertas que citam notícia real, com texto e campos d
   assert.equal(d[0].confianca, 'confirmado_oficial');
   assert.equal(d[0].titulo, 'Conte sua história com os novos recursos do Muse');
   assert.equal(d[1].titulo, 'Disrupting the Connectivity Behind Myanmar-Based Scam Centers', 'sem tradução fica o original');
+  assert.equal(d[0].tipo, 'post');
+  assert.equal(d[1].tipo, 'acao_manual', 'sem tipo informado não entra nos posts');
   assert.equal(d[1].plataforma, 'geral');
   assert.equal(d[1].confianca, 'indicio');
   assert.equal(d[1].relevancia, 5);
@@ -61,8 +63,8 @@ test('Validação: só descobertas que citam notícia real, com texto e campos d
   assert.match(p, new RegExp(`\\[${muse.id}\\]`));
 });
 
-const desc = (id: string, data: string, relevancia: number, recomendacao: string): Descoberta => ({
-  noticiaId: id, fonte: 'meta', link: `https://x/${id}`, data, plataforma: 'instagram', titulo: id, oQueMudou: 'm', impacto: '', recomendacao, confianca: 'confirmado_oficial', relevancia, descobertoEm: ''
+const desc = (id: string, data: string, relevancia: number, recomendacao: string, tipo: 'post' | 'acao_manual' = 'post'): Descoberta => ({
+  noticiaId: id, fonte: 'meta', link: `https://x/${id}`, data, plataforma: 'instagram', titulo: id, oQueMudou: 'm', impacto: '', recomendacao, tipo, confianca: 'confirmado_oficial', relevancia, descobertoEm: ''
 });
 
 test('Memória sem repetição e só recomendações em vigor (ação prática, relevância 3+, até 60 dias)', () => {
@@ -72,7 +74,8 @@ test('Memória sem repetição e só recomendações em vigor (ação prática, 
     desc('ok', '2026-12-10T00:00:00Z', 4, 'Prefira Reels.'),
     desc('fraca', '2026-12-10T00:00:00Z', 2, 'x'),
     desc('sem_acao', '2026-12-10T00:00:00Z', 5, ''),
-    desc('velha', '2026-09-01T00:00:00Z', 5, 'y')
+    desc('velha', '2026-09-01T00:00:00Z', 5, 'y'),
+    desc('relatorio', '2026-12-10T00:00:00Z', 5, 'Acesse os novos relatórios do Search Console.', 'acao_manual')
   ], AGORA);
   assert.deepEqual(ativas.map((d) => d.noticiaId), ['ok']);
   assert.match(blocoPromptInvestigador(ativas), /NOVIDADES OFICIAIS DAS REDES[\s\S]*Prefira Reels\. \(instagram; fonte oficial de 2026-12-10\)/);
@@ -96,7 +99,7 @@ test('Investigação completa: lê os 3 feeds, a IA analisa só o novo, aplica n
     ai: async (prompt) => {
       chamadasIA += 1;
       const id = (prompt.match(/\[([0-9a-f]{16})\][^\n]*New Shorts remix tools/) || [])[1];
-      return JSON.stringify({ descobertas: [{ noticiaId: id, plataforma: 'youtube', oQueMudou: 'Novas ferramentas de remix nos Shorts.', impacto: 'Mais alcance para Shorts remixáveis.', recomendacao: 'No YouTube, publique Shorts verticais curtos que permitam remix.', confianca: 'confirmado_oficial', relevancia: 4 }] });
+      return JSON.stringify({ descobertas: [{ noticiaId: id, plataforma: 'youtube', oQueMudou: 'Novas ferramentas de remix nos Shorts.', impacto: 'Mais alcance para Shorts remixáveis.', recomendacao: 'No YouTube, publique Shorts verticais curtos que permitam remix.', tipo: 'post', confianca: 'confirmado_oficial', relevancia: 4 }] });
     }
   });
   try {
@@ -173,4 +176,13 @@ test('Fonte fora do ar vira aviso; antes das 8h não roda', async () => {
   } finally {
     setInvestigadorDepsForTesting({ fetch: null, ai: null });
   }
+});
+
+test('Ação manual (ferramenta, relatório, API) aparece no painel mas não entra no pedido dos posts', () => {
+  const noticias = recentes(lerFeed(GOOGLE, FONTES[2]), AGORA);
+  const r = JSON.stringify({ descobertas: [{ noticiaId: noticias[0].id, plataforma: 'google', oQueMudou: 'Novos relatórios.', recomendacao: 'Acesse os novos relatórios do Search Console.', tipo: 'acao_manual', confianca: 'confirmado_oficial', relevancia: 5 }] });
+  const d = validarDescobertas(r, noticias, '2026-12-18T00:00:00Z')!;
+  assert.equal(d[0].tipo, 'acao_manual');
+  assert.equal(blocoPromptInvestigador(recomendacoesAtivas(d, AGORA)), '');
+  assert.match(promptInvestigador(noticias), /"acao_manual" para tudo que é feito fora do post/);
 });

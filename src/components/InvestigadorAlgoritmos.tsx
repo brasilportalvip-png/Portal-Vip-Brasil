@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Loader2, RefreshCw, ScanSearch } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
-interface Descoberta { noticiaId: string; link: string; data: string; plataforma: string; titulo: string; oQueMudou: string; impacto: string; recomendacao: string; confianca: string; relevancia: number }
+interface Descoberta { noticiaId: string; link: string; data: string; plataforma: string; titulo: string; oQueMudou: string; impacto: string; recomendacao: string; tipo?: string; confianca: string; relevancia: number }
 interface Painel {
   status: any;
   fontes: Array<{ id: string; nome: string; url: string; noticias: number | null }>;
@@ -67,7 +67,9 @@ export const InvestigadorAlgoritmos: React.FC = () => {
         <div className="mt-1 font-bold">{d.titulo}</div>
         <div className="text-slate-300">O que mudou: {d.oQueMudou}</div>
         {d.impacto && <div className="text-slate-400">Impacto: {d.impacto}</div>}
-        {d.recomendacao && <div className="text-cyan-200">👉 {d.recomendacao}</div>}
+        {d.recomendacao && (d.tipo === 'post'
+          ? <div className="text-cyan-200">👉 Nos posts: {d.recomendacao}</div>
+          : <div className="text-amber-200">🧑‍💻 Para você fazer (não entra nos posts): {d.recomendacao}</div>)}
         <div className="text-[10px] text-slate-500">{dataBR(d.data)} · <a href={d.link} target="_blank" rel="noopener noreferrer" className="text-cyan-300 underline">fonte oficial</a></div>
       </li>)}</ul>}
   </section>;
