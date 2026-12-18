@@ -909,6 +909,15 @@ export async function listConnections(userId: string, companyId?: string) {
   return Array.from(providerMap.values());
 }
 
+/**
+ * Quem pode apagar uma conexão: só o dono. A conexão pode ser do projeto aberto ou herdada de outro
+ * projeto do mesmo dono (conta oficial compartilhada) — nesse caso apagar desconecta para todos.
+ */
+export function decisaoDesconectar(connection: any, userId: string, companyId: string): { permitido: boolean; compartilhada: boolean } {
+  if (!connection || !userId || connection.userId !== userId) return { permitido: false, compartilhada: false };
+  return { permitido: true, compartilhada: connection.companyId !== companyId };
+}
+
 export async function disconnectSocial(userId: string, companyId: string, provider: string): Promise<boolean> {
   const db = firestore();
   const snap = await db.collection(COLLECTIONS.socialConnections)

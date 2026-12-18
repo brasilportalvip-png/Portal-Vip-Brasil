@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Brain, History, Loader2, RefreshCw, Trophy, AlertTriangle } from 'lucide-react';
+import { Brain, History, Loader2, RefreshCw, Trophy, AlertTriangle, Stethoscope } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 
 interface Licao { chave: string; texto: string; fator: number }
@@ -30,6 +30,8 @@ export const AprendizadoIA: React.FC<{ projectNames?: Record<string, string> }> 
   const [carregando, setCarregando] = useState(true);
   const [coletando, setColetando] = useState(false);
   const [erro, setErro] = useState('');
+  const [diag, setDiag] = useState<{ geradoEm: string; itens: Array<{ area: string; ok: boolean; titulo: string; detalhe: string; acao?: string }> } | null>(null);
+  const [diagnosticando, setDiagnosticando] = useState(false);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -49,6 +51,14 @@ export const AprendizadoIA: React.FC<{ projectNames?: Record<string, string> }> 
     finally { setColetando(false); }
   };
 
+  const diagnosticar = async () => {
+    setDiagnosticando(true);
+    setErro('');
+    try { setDiag(await apiRequest('/api/admin/diagnostico-conexoes', { timeoutMs: 60_000 })); }
+    catch (e: any) { setErro(e?.message || 'Falha ao rodar o diagnóstico.'); }
+    finally { setDiagnosticando(false); }
+  };
+
   const avisos: string[] = Array.isArray(painel?.status?.avisos) ? painel!.status.avisos : [];
   const motivos: Array<{ rede: string; erro: string; vezes: number }> = Array.isArray(painel?.status?.motivosFalha) ? painel!.status.motivosFalha : [];
 
@@ -61,6 +71,9 @@ export const AprendizadoIA: React.FC<{ projectNames?: Record<string, string> }> 
       <button onClick={coletarAgora} disabled={coletando} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-4 py-2 text-xs font-bold text-fuchsia-200 disabled:opacity-60">
         {coletando ? <Loader2 size={14} className="animate-spin"/> : <RefreshCw size={14}/>}{coletando ? 'Lendo as redes…' : 'Ler resultados agora'}
       </button>
+      <button onClick={diagnosticar} disabled={diagnosticando} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2 text-xs font-bold text-cyan-200 disabled:opacity-60">
+        {diagnosticando ? <Loader2 size={14} className="animate-spin"/> : <Stethoscope size={14}/>}{diagnosticando ? 'Perguntando às redes…' : 'Diagnóstico das conexões'}
+      </button>
     </div>
 
     <div className="mb-4 text-[10px] text-slate-500">
@@ -71,6 +84,15 @@ export const AprendizadoIA: React.FC<{ projectNames?: Record<string, string> }> 
     {erro && <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{erro}</div>}
     {avisos.length > 0 && <div className="mb-4 space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
       {avisos.map((a) => <div key={a} className="flex items-start gap-2"><AlertTriangle size={13} className="mt-0.5 shrink-0"/>{a}</div>)}
+    </div>}
+
+    {diag && <div className="mb-4 space-y-2 rounded-xl border border-cyan-500/30 bg-slate-950/60 p-3 text-xs" data-testid="diagnostico">
+      <div className="font-bold text-cyan-200">Diagnóstico das conexões (resposta das próprias plataformas)</div>
+      {diag.itens.map((it, i) => <div key={i} className={it.ok ? 'text-emerald-200' : 'text-rose-100'}>
+        <div className="font-semibold">{it.ok ? '✅' : '❌'} {it.area}: {it.titulo}</div>
+        <div className="text-slate-300">{it.detalhe}</div>
+        {it.acao && <div className="text-amber-200">👉 {it.acao}</div>}
+      </div>)}
     </div>}
 
     {motivos.length > 0 && <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-100" data-testid="motivos-falha">

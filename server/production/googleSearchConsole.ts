@@ -461,3 +461,21 @@ export async function querySearchAnalytics(options: {
     };
   }
 }
+
+/**
+ * Propriedades do Search Console que a conta de serviço enxerga (para o diagnóstico do painel).
+ * Lista vazia = o e-mail da conta ainda não foi adicionado como usuário em nenhuma propriedade.
+ */
+export async function listSearchConsoleSitesForDiagnostics(): Promise<{ ok: boolean; sites: Array<{ siteUrl: string; permissionLevel: string }>; error?: string }> {
+  const token = await getSearchConsoleAccessToken();
+  if (!token) return { ok: false, sites: [], error: 'Sem credencial da conta de serviço (ou a chave foi recusada pelo Google).' };
+  try {
+    const res = await fetch('https://www.googleapis.com/webmasters/v3/sites', { headers: { Authorization: `Bearer ${token}` } });
+    const json: any = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, sites: [], error: `HTTP ${res.status}: ${String(json?.error?.message || '').slice(0, 200)}` };
+    const sites = (Array.isArray(json?.siteEntry) ? json.siteEntry : []).map((s: any) => ({ siteUrl: String(s.siteUrl || ''), permissionLevel: String(s.permissionLevel || '') }));
+    return { ok: true, sites };
+  } catch (error: any) {
+    return { ok: false, sites: [], error: String(error?.message || error).slice(0, 200) };
+  }
+}
