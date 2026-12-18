@@ -8,7 +8,7 @@ import { config } from '../config/index.js';
 import { COLLECTIONS, firestore } from './store.js';
 import { ensureValidSocialAccessToken } from './social.js';
 import {
-  defaultSearchConsoleSiteUrl, listSearchConsoleSitesForDiagnostics, searchConsoleServiceAccountEmail
+  defaultSearchConsoleSiteUrl, listSearchConsoleSitesForDiagnostics, searchConsoleGoogleProject, searchConsoleServiceAccountEmail
 } from './googleSearchConsole.js';
 import { sanitizeSecretText } from './aiErrorDiagnostic.js';
 
@@ -85,7 +85,11 @@ export async function diagnosticarConexoes(): Promise<{ geradoEm: string; itens:
   const email = searchConsoleServiceAccountEmail();
   const alvo = defaultSearchConsoleSiteUrl();
   const sc = await listSearchConsoleSitesForDiagnostics();
-  if (!sc.ok) {
+  // Projeto do Google Cloud da conta de serviço (parte do e-mail, não é segredo).
+  const projetoGoogle = searchConsoleGoogleProject();
+  if (!sc.ok && /has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i.test(sc.error || '')) {
+    itens.push({ area: 'Search Console', ok: false, titulo: 'A API do Search Console está desligada no Google Cloud', detalhe: `O Google recusou porque a API "Google Search Console API" não está ativada no projeto do Firebase${projetoGoogle ? ` (${projetoGoogle})` : ''}.`, acao: `Abra https://console.cloud.google.com/apis/library/searchconsole.googleapis.com${projetoGoogle ? `?project=${projetoGoogle}` : ''} , clique em "Ativar" e espere 5 minutos.` });
+  } else if (!sc.ok) {
     itens.push({ area: 'Search Console', ok: false, titulo: 'Conta de serviço não conseguiu entrar no Google', detalhe: sc.error || 'Erro desconhecido.' });
   } else if (!sc.sites.length) {
     itens.push({ area: 'Search Console', ok: false, titulo: 'A conta de serviço não tem acesso a nenhuma propriedade', detalhe: `O Google diz que ${email || 'a conta de serviço'} não foi adicionado em nenhuma propriedade do Search Console.`, acao: `Search Console > propriedade ${alvo} > Configurações > Usuários e permissões > Adicionar usuário > ${email} > Restrito.` });

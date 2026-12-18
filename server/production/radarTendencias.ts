@@ -19,7 +19,7 @@ import { sanitizeSecretText } from './aiErrorDiagnostic.js';
 import {
   type Oportunidade, type ProjetoRadar, type Sinal,
   blocoPromptRadar, buscasEmAlta, casarPorPalavraChave, dataBrasilia, horaBrasiliaRadar, lerBuscaYoutube,
-  lerTrendsRss, promptRadar, temaDoAutopilot, validarRespostaIA
+  lerTrendsRss, promptRadar, temaDoAutopilot, validarRespostaIA, extrairListaIA
 } from './radarCore.js';
 
 export const DOC_RADAR_ATUAL = 'atual';
@@ -50,7 +50,8 @@ async function chamarIA(prompt: string, timeoutMs: number): Promise<string> {
     prompt,
     systemInstruction: 'Você é um analista de tendências rigoroso. Só aponta oportunidades com ligação real e nunca usa tragédias como gancho.',
     jsonOutput: true,
-    maxTokens: 3000,
+    // Lista de até 25 itens com 3 frases curtas cada: 3000 tokens cortava a resposta no meio.
+    maxTokens: 8192,
     timeoutMs
   });
   return r.text;
@@ -99,19 +100,22 @@ async function sinaisSearchConsole(nowMs: number, avisos: string[]): Promise<Sin
   }
 }
 
-async function tokenYoutube(): Promise<string | null> {
+async function tokenYoutube(): Promise<{ token: string; canaisProprios: string[] } | null> {
   const snap = await firestore().collection(COLLECTIONS.socialConnections).where('provider', '==', 'youtube').limit(5).get();
+  // Os canais do próprio Portal não contam como "em alta lá fora".
+  const canaisProprios = snap.docs.map((d: any) => String(d.data()?.accountId || '')).filter(Boolean);
   for (const doc of snap.docs) {
     const d = doc.data() || {};
     if (d.status && d.status !== 'connected') continue;
-    try { return await ensureValidSocialAccessToken(doc.id); } catch { /* tenta a próxima */ }
+    try { return { token: await ensureValidSocialAccessToken(doc.id), canaisProprios }; } catch { /* tenta a próxima */ }
   }
   return null;
 }
 
 async function sinaisYoutube(projetos: ProjetoRadar[], nowMs: number, avisos: string[]): Promise<Sinal[]> {
-  let token: string | null = null;
-  try { token = await tokenYoutube(); } catch { token = null; }
+  let acesso: { token: string; canaisProprios: string[] } | null = null;
+  try { acesso = await tokenYoutube(); } catch { acesso = null; }
+  const token = acesso?.token || null;
   if (!token) { avisos.push('YouTube não conectado: o radar não vê os vídeos recentes do nicho.'); return []; }
   const desde = new Date(nowMs - 7 * 86_400_000).toISOString();
   const out: Sinal[] = [];
@@ -125,7 +129,7 @@ async function sinaisYoutube(projetos: ProjetoRadar[], nowMs: number, avisos: st
       const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal });
       if (res.status === 401 || res.status === 403) { pedirReconexao = true; return; }
       if (!res.ok) return;
-      out.push(...lerBuscaYoutube(await res.json(), p.id, `yt${idx + 1}_`));
+      out.push(...lerBuscaYoutube(await res.json(), p.id, `yt${idx + 1}_`, acesso?.canaisProprios || []));
     } catch { /* uma busca falhar não derruba o radar */ } finally { clearTimeout(timer); }
   }));
   if (pedirReconexao) avisos.push('Reconecte o YouTube uma vez no Portal (Redes Sociais) para o radar buscar vídeos recentes.');
@@ -133,10 +137,7 @@ async function sinaisYoutube(projetos: ProjetoRadar[], nowMs: number, avisos: st
 }
 
 function respostaTemLista(texto: string): boolean {
-  try {
-    const j = JSON.parse(String(texto || '').replace(/^```(?:json)?/i, '').replace(/```$/, '').trim());
-    return Array.isArray(j?.oportunidades);
-  } catch { return false; }
+  return extrairListaIA(texto) !== null;
 }
 
 export interface ResumoRadar {

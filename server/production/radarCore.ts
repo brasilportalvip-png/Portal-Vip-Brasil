@@ -119,10 +119,25 @@ export function buscasEmAlta(atual: LinhaBusca[], anterior: LinhaBusca[], limite
   }));
 }
 
-/** YouTube search.list → sinais ligados ao projeto que gerou a busca. */
-export function lerBuscaYoutube(json: any, projectId: string, prefixo: string): Sinal[] {
-  const itens = Array.isArray(json?.items) ? json.items : [];
-  return itens.slice(0, 5).map((it: any, i: number) => {
+/**
+ * Título em espanhol (o YouTube trata relevanceLanguage=pt só como preferência).
+ * Palavras que não existem em português: los, las, hoy, qué/cómo (com acento), del, el, una, muy, "y" isolado, "ñ".
+ */
+export function pareceEspanhol(titulo: string): boolean {
+  const t = ` ${String(titulo || '').toLowerCase()} `;
+  if (t.includes('ñ')) return true;
+  return /\s(los|las|hoy|qué|cómo|del|y|el|es la|lo que|para los|una|muy)\s/.test(t.replace(/[^\p{L}\s]/gu, ' '));
+}
+
+/** YouTube search.list → sinais ligados ao projeto que gerou a busca. Ignora os próprios canais e vídeos em espanhol. */
+export function lerBuscaYoutube(json: any, projectId: string, prefixo: string, canaisProprios: string[] = []): Sinal[] {
+  const proprios = new Set(canaisProprios.filter(Boolean));
+  const itens = (Array.isArray(json?.items) ? json.items : []).filter((it: any) => {
+    const canal = String(it?.snippet?.channelId || '');
+    const titulo = desescapar(String(it?.snippet?.title || ''));
+    return !(canal && proprios.has(canal)) && !pareceEspanhol(titulo);
+  });
+  return itens.slice(0, 3).map((it: any, i: number) => {
     const titulo = desescapar(String(it?.snippet?.title || ''));
     const canal = desescapar(String(it?.snippet?.channelTitle || ''));
     const id = String(it?.id?.videoId || '');
@@ -141,7 +156,9 @@ export function normalizar(s: string): string {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-const PALAVRAS_VAZIAS = new Set(['como', 'para', 'online', 'gratis', 'gratuito', 'brasil', 'melhor', 'portal', 'site', 'app', 'aplicativo', 'oficial', 'sobre', 'mais', 'voce', 'seus', 'suas', 'hoje', 'agora', 'guia', 'com', 'sem', 'que', 'dos', 'das']);
+const PALAVRAS_VAZIAS = new Set(['como', 'para', 'online', 'gratis', 'gratuito', 'brasil', 'melhor', 'portal', 'site', 'app', 'aplicativo', 'oficial', 'sobre', 'mais', 'voce', 'seus', 'suas', 'hoje', 'agora', 'guia', 'com', 'sem', 'que', 'dos', 'das',
+  // Comuns demais para ligar um assunto a um projeto sozinhas (ex.: "responde", "santo", "maria", "magia").
+  'responde', 'resposta', 'respostas', 'santo', 'santa', 'maria', 'magia', 'diaria', 'diario', 'consulta', 'consultas', 'servico', 'servicos', 'conteudo', 'marketing', 'digital', 'sites', 'sistema', 'projeto']);
 
 /** Palavras fortes do projeto (sem palavras genéricas), para o casamento sem IA. */
 export function palavrasDoProjeto(p: ProjetoRadar): string[] {
@@ -163,7 +180,9 @@ export function casarPorPalavraChave(sinais: Sinal[], projetos: ProjetoRadar[]):
     for (const s of sinais) {
       if (s.projectId && s.projectId !== p.id) continue;
       const alvo = ` ${normalizar([s.texto, ...(s.contexto || [])].join(' '))} `;
-      const achou = palavras.find((w) => alvo.includes(` ${w} `) || alvo.includes(` ${w}s `));
+      // Primeiro a frase inteira da palavra-chave (ex.: "maria padilha", "sao cipriano"); depois palavra forte.
+      const frases = [...(p.keywords || []), ...(p.bingSeoKeywords || [])].map(normalizar).filter((f) => f.includes(' ') && f.length >= 8);
+      const achou = frases.find((f) => alvo.includes(` ${f} `)) || palavras.find((w) => alvo.includes(` ${w} `) || alvo.includes(` ${w}s `));
       if (!achou) continue;
       out.push({
         projectId: p.id,
@@ -207,19 +226,41 @@ Regras obrigatórias:
 3. Não invente fatos, números ou notícias além do que está no sinal.
 4. Cada oportunidade deve citar o id exato do sinal (ex.: "gt3", "sc1", "yt2_1").
 Responda SOMENTE JSON: {"oportunidades":[{"projectId":"","sinalId":"","tema":"","angulo":"","porque":"","forca":1}]}
-- "tema": assunto curto. "angulo": como o post deve abordar, em 1 frase. "porque": por que tem ligação com o projeto, em 1 frase. "forca": 1 a 5.`;
+- "tema": assunto curto. "angulo": como o post deve abordar, em 1 frase curta. "porque": por que tem ligação com o projeto, em 1 frase curta. "forca": 1 a 5.
+- Seja breve: no máximo 25 oportunidades no total. Se um projeto não tiver nada relevante, não escreva nada para ele.`;
+}
+
+/**
+ * Lê a lista da IA mesmo quando a resposta vem cortada no meio (limite de tamanho), com cercas
+ * de código ou texto em volta: aproveita cada item completo que tiver "sinalId".
+ * Devolve null quando não há lista nenhuma reconhecível.
+ */
+export function extrairListaIA(texto: string): any[] | null {
+  const bruto = String(texto || '').replace(/```(?:json)?/gi, '').trim();
+  try {
+    const j = JSON.parse(bruto);
+    if (Array.isArray(j?.oportunidades)) return j.oportunidades;
+    if (Array.isArray(j)) return j;
+  } catch { /* cai para o modo tolerante */ }
+  const inicio = bruto.indexOf('{');
+  const fim = bruto.lastIndexOf('}');
+  if (inicio >= 0 && fim > inicio) {
+    try {
+      const j = JSON.parse(bruto.slice(inicio, fim + 1));
+      if (Array.isArray(j?.oportunidades)) return j.oportunidades;
+    } catch { /* segue */ }
+  }
+  if (!/"oportunidades"|"sinalId"/.test(bruto)) return null;
+  const itens: any[] = [];
+  for (const m of bruto.match(/\{[^{}]*"sinalId"[^{}]*\}/g) || []) {
+    try { itens.push(JSON.parse(m)); } catch { /* item cortado: ignora */ }
+  }
+  return itens;
 }
 
 /** Aceita só o que aponta para sinal e projeto reais; o resto da resposta da IA é descartado. */
 export function validarRespostaIA(texto: string, sinais: Sinal[], projetos: ProjetoRadar[]): Oportunidade[] {
-  let json: any;
-  try {
-    const limpo = String(texto || '').replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
-    json = JSON.parse(limpo);
-  } catch {
-    return [];
-  }
-  const lista = Array.isArray(json?.oportunidades) ? json.oportunidades : [];
+  const lista = extrairListaIA(texto) || [];
   const porSinal = new Map(sinais.map((s) => [s.id, s]));
   const ids = new Set(projetos.map((p) => p.id));
   const out: Oportunidade[] = [];
