@@ -107,7 +107,8 @@ function legalSeoBody(page: { h1: string; text: string }): string {
 function homeSeoBody(articles: any[], projects: any[]): string {
   const projectHtml = projects.slice(0, 12).map((project: any) =>
     '<li><a href="/vitrine/' + esc(encodeURIComponent(project.slug)) + '"><strong>' + esc(project.name) + '</strong></a> — ' +
-    esc(String(project.description || '').slice(0, 160)) + '</li>').join('');
+    // Resumo em palavra inteira (antes cortava no meio da frase/palavra).
+    esc(cortarEmPalavra(String(project.description || ''), 160)) + '</li>').join('');
   const articleHtml = articles.slice(0, 12).map((article: any) =>
     '<li><a href="/blog/' + esc(encodeURIComponent(String(article?.slug || ''))) + '">' + esc(article?.title || '') + '</a></li>').join('');
   return '<main data-portal-seo-prerender="home">' +
