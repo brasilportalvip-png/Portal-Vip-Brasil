@@ -94,3 +94,17 @@ test('Página pública do artigo (SSR) já sai com o app e a vitrine certos', as
   assert.ok(page.html.includes('/vitrine/' + manual.slug), 'link da vitrine do Manual Católico');
   assert.ok(!page.html.includes('/blog/taro-amor'), 'relacionado de tarot removido');
 });
+
+test('Página inicial (SSR): resumo dos projetos termina em palavra inteira', async () => {
+  resetMemoryDb();
+  await seedPortalProjectsIfEmpty();
+  const page = await renderPublicPage('/');
+  assert.equal(page.status, 200);
+  const itens = [...page.html.matchAll(/<\/strong><\/a> — ([^<]*)<\/li>/g)].map((m) => m[1]);
+  assert.ok(itens.length >= 5, String(itens.length));
+  for (const t of itens) {
+    const limpo = t.replace(/&[a-z#0-9]+;/g, 'x');
+    assert.ok(limpo.length <= 160, t);
+    assert.ok(t.endsWith('…') || /[.!?)]$/.test(t) || t.length < 150, `cortado no meio: ${t}`);
+  }
+});
